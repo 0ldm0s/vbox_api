@@ -1,0 +1,93 @@
+//! VirtualBox API 测试工具
+//!
+//! 这是一个用于测试 vbox_api 库的可执行文件
+
+use std::env;
+use vbox_api::{connect, VboxError, BaseModel};
+
+fn print_usage() {
+    println!("vbox_api_test - VirtualBox API 测试工具");
+    println!();
+    println!("用法:");
+    println!("  vbox_api_test list              - 列出所有虚拟机");
+    println!("  vbox_api_test info <name/id>    - 显示虚拟机信息");
+    println!("  vbox_api_test start <name/id>   - 启动虚拟机");
+    println!("  vbox_api_test stop <name/id>    - 停止虚拟机");
+    println!();
+    println!("环境变量:");
+    println!("  VBOX_HOST      - VirtualBox WebService 主机 (默认: localhost)");
+    println!("  VBOX_PORT      - VirtualBox WebService 端口 (默认: 18083)");
+    println!("  VBOX_USER      - 登录用户名");
+    println!("  VBOX_PASSWORD  - 登录密码");
+}
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+
+    if args.len() < 2 {
+        print_usage();
+        return;
+    }
+
+    let host = env::var("VBOX_HOST").unwrap_or_else(|_| "localhost".to_string());
+    let port = env::var("VBOX_PORT")
+        .unwrap_or_else(|_| "18083".to_string())
+        .parse()
+        .unwrap_or(18083);
+    let username = env::var("VBOX_USER").expect("请设置 VBOX_USER 环境变量");
+    let password = env::var("VBOX_PASSWORD").expect("请设置 VBOX_PASSWORD 环境变量");
+
+    if let Err(e) = run_command(&host, port, &username, &password, &args) {
+        eprintln!("错误: {}", e);
+        std::process::exit(1);
+    }
+}
+
+fn run_command(
+    host: &str,
+    port: u16,
+    username: &str,
+    password: &str,
+    args: &[String],
+) -> Result<(), VboxError> {
+    let vbox = connect(host, port, username, password)?;
+
+    match args[1].as_str() {
+        "list" => {
+            let machines = vbox.get_machines()?;
+            println!("虚拟机列表:");
+            for machine in machines {
+                println!("  {} - {:?}", machine.name(), machine.state());
+            }
+        }
+        "info" => {
+            if args.len() < 3 {
+                return Err(VboxError::InvalidInput("请指定虚拟机名称或 ID".into()));
+            }
+            let machine = vbox.find_machine(&args[2])?;
+            println!("虚拟机信息:");
+            println!("{:?}", machine.to_dict()?);
+        }
+        "start" => {
+            if args.len() < 3 {
+                return Err(VboxError::InvalidInput("请指定虚拟机名称或 ID".into()));
+            }
+            let machine = vbox.find_machine(&args[2])?;
+            machine.start()?;
+            println!("虚拟机已启动");
+        }
+        "stop" => {
+            if args.len() < 3 {
+                return Err(VboxError::InvalidInput("请指定虚拟机名称或 ID".into()));
+            }
+            let machine = vbox.find_machine(&args[2])?;
+            machine.stop()?;
+            println!("虚拟机已停止");
+        }
+        _ => {
+            print_usage();
+        }
+    }
+
+    Ok(())
+}
