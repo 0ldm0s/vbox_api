@@ -72,14 +72,68 @@ impl Machine {
 
     /// 暂停虚拟机
     pub fn pause(&self) -> Result<()> {
-        // TODO: 实现暂停逻辑
-        Err(VboxError::InvalidInput("暂未实现".to_string()))
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 锁定虚拟机（使用 Shared 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+
+        // 获取 Console
+        let console_handle = client.get_console(&session_handle)?;
+
+        // 暂停虚拟机
+        client.pause_vm(&console_handle)?;
+
+        // 解锁
+        client.unlock_machine(&session_handle)?;
+
+        Ok(())
     }
 
     /// 恢复虚拟机
     pub fn resume(&self) -> Result<()> {
-        // TODO: 实现恢复逻辑
-        Err(VboxError::InvalidInput("暂未实现".to_string()))
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 锁定虚拟机（使用 Shared 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+
+        // 获取 Console
+        let console_handle = client.get_console(&session_handle)?;
+
+        // 恢复虚拟机
+        client.resume_vm(&console_handle)?;
+
+        // 解锁
+        client.unlock_machine(&session_handle)?;
+
+        Ok(())
+    }
+
+    /// 保存虚拟机状态
+    pub fn save_state(&self) -> Result<()> {
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 锁定虚拟机（使用 Shared 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+
+        // 获取 Console
+        let console_handle = client.get_console(&session_handle)?;
+
+        // 保存状态
+        client.save_state(&console_handle)?;
+
+        // 解锁
+        client.unlock_machine(&session_handle)?;
+
+        Ok(())
     }
 
     /// 获取虚拟机名称
@@ -98,6 +152,79 @@ impl Machine {
         let state_str = client.get_machine_state(self.handle.as_str())
             .unwrap_or_else(|_| "PoweredOff".to_string());
         self.state = parse_machine_state(&state_str);
+        Ok(())
+    }
+
+    /// 创建快照
+    ///
+    /// # 参数
+    /// - `name`: 快照名称
+    /// - `description`: 快照描述
+    pub fn take_snapshot(&self, name: &str, description: &str) -> Result<()> {
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 锁定虚拟机（使用 Shared 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+
+        // 获取 Console
+        let console_handle = client.get_console(&session_handle)?;
+
+        // 创建快照
+        client.take_snapshot(&console_handle, name, description)?;
+
+        // 解锁
+        client.unlock_machine(&session_handle)?;
+
+        Ok(())
+    }
+
+    /// 恢复快照
+    ///
+    /// # 参数
+    /// - `snapshot_handle`: 快照句柄
+    pub fn restore_snapshot(&self, snapshot_handle: &str) -> Result<()> {
+        let client = self.ctx.client();
+        client.restore_snapshot(self.handle.as_str(), snapshot_handle)?;
+        Ok(())
+    }
+
+    /// 删除快照
+    ///
+    /// # 参数
+    /// - `snapshot_handle`: 快照句柄
+    pub fn delete_snapshot(&self, snapshot_handle: &str) -> Result<()> {
+        let client = self.ctx.client();
+        client.delete_snapshot(self.handle.as_str(), snapshot_handle)?;
+        Ok(())
+    }
+
+    /// 获取快照列表
+    ///
+    /// # 返回
+    /// 快照句柄列表
+    pub fn get_snapshots(&self) -> Result<Vec<String>> {
+        let client = self.ctx.client();
+        client.get_snapshots(self.handle.as_str())
+    }
+
+    /// 克隆虚拟机
+    ///
+    /// # 参数
+    /// - `name`: 新虚拟机名称
+    /// - `mode`: 克隆模式 ("machine", "snapshot", "all")
+    pub fn clone(&self, name: &str, mode: &str) -> Result<()> {
+        let client = self.ctx.client();
+        client.clone_machine(self.handle.as_str(), name, mode)?;
+        Ok(())
+    }
+
+    /// 删除虚拟机
+    pub fn delete(&self) -> Result<()> {
+        let client = self.ctx.client();
+        client.delete_machine(self.handle.as_str())?;
         Ok(())
     }
 }

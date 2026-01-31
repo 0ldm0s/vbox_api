@@ -186,6 +186,126 @@ impl SoapClient {
         Self::extract_string_value(&response)
     }
 
+    /// 暂停虚拟机
+    ///
+    /// # 参数
+    /// - `console_handle`: Console 对象句柄
+    pub fn pause_vm(&self, console_handle: &str) -> Result<()> {
+        let body = Self::build_pause_request(console_handle);
+        self.soap_request("IConsole_pause", &body)?;
+        Ok(())
+    }
+
+    /// 恢复虚拟机
+    ///
+    /// # 参数
+    /// - `console_handle`: Console 对象句柄
+    pub fn resume_vm(&self, console_handle: &str) -> Result<()> {
+        let body = Self::build_resume_request(console_handle);
+        self.soap_request("IConsole_resume", &body)?;
+        Ok(())
+    }
+
+    /// 创建虚拟机
+    ///
+    /// # 参数
+    /// - `vbox_handle`: VirtualBox 对象句柄
+    /// - `name`: 虚拟机名称
+    /// - `settings_file`: 设置文件路径（可选）
+    ///
+    /// # 返回
+    /// 创建的虚拟机句柄
+    pub fn create_machine(&self, vbox_handle: &str, name: &str, settings_file: Option<&str>) -> Result<String> {
+        let body = Self::build_create_machine_request(vbox_handle, name, settings_file);
+        let response = self.soap_request("IVirtualBox_createMachine", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 删除虚拟机
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn delete_machine(&self, machine_handle: &str) -> Result<()> {
+        let body = Self::build_delete_machine_request(machine_handle);
+        self.soap_request("IMachine_delete", &body)?;
+        Ok(())
+    }
+
+    /// 创建快照
+    ///
+    /// # 参数
+    /// - `console_handle`: Console 对象句柄
+    /// - `name`: 快照名称
+    /// - `description`: 快照描述
+    ///
+    /// # 返回
+    /// 快照句柄
+    pub fn take_snapshot(&self, console_handle: &str, name: &str, description: &str) -> Result<String> {
+        let body = Self::build_take_snapshot_request(console_handle, name, description);
+        let response = self.soap_request("IConsole_takeSnapshot", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 恢复快照
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `snapshot_handle`: 快照句柄
+    pub fn restore_snapshot(&self, machine_handle: &str, snapshot_handle: &str) -> Result<()> {
+        let body = Self::build_restore_snapshot_request(machine_handle, snapshot_handle);
+        self.soap_request("IMachine_restoreSnapshot", &body)?;
+        Ok(())
+    }
+
+    /// 删除快照
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `snapshot_handle`: 快照句柄
+    pub fn delete_snapshot(&self, machine_handle: &str, snapshot_handle: &str) -> Result<()> {
+        let body = Self::build_delete_snapshot_request(machine_handle, snapshot_handle);
+        self.soap_request("IMachine_deleteSnapshot", &body)?;
+        Ok(())
+    }
+
+    /// 获取虚拟机快照列表
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    ///
+    /// # 返回
+    /// 快照句柄列表
+    pub fn get_snapshots(&self, machine_handle: &str) -> Result<Vec<String>> {
+        let body = Self::build_get_snapshots_request(machine_handle);
+        let response = self.soap_request("IMachine_getSnapshots", &body)?;
+        Self::extract_array_handle(&response)
+    }
+
+    /// 克隆虚拟机
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `name`: 新虚拟机名称
+    /// - `mode`: 克隆模式
+    ///
+    /// # 返回
+    /// 克隆的虚拟机句柄
+    pub fn clone_machine(&self, machine_handle: &str, name: &str, mode: &str) -> Result<String> {
+        let body = Self::build_clone_machine_request(machine_handle, name, mode);
+        let response = self.soap_request("IMachine_cloneTo", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 保存虚拟机状态
+    ///
+    /// # 参数
+    /// - `console_handle`: Console 对象句柄
+    pub fn save_state(&self, console_handle: &str) -> Result<()> {
+        let body = Self::build_save_state_request(console_handle);
+        self.soap_request("IConsole_saveState", &body)?;
+        Ok(())
+    }
+
     /// 通用 SOAP 方法调用
     ///
     /// # 参数
@@ -389,6 +509,141 @@ impl SoapClient {
             </ns0:IVirtualBox_getMachines>"#,
             VBOX_NS,
             Self::escape_xml(vbox_handle)
+        )
+    }
+
+    /// 构造暂停虚拟机请求
+    fn build_pause_request(console_handle: &str) -> String {
+        format!(
+            r#"<ns0:IConsole_pause xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IConsole_pause>"#,
+            VBOX_NS,
+            Self::escape_xml(console_handle)
+        )
+    }
+
+    /// 构造恢复虚拟机请求
+    fn build_resume_request(console_handle: &str) -> String {
+        format!(
+            r#"<ns0:IConsole_resume xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IConsole_resume>"#,
+            VBOX_NS,
+            Self::escape_xml(console_handle)
+        )
+    }
+
+    /// 构造创建虚拟机请求
+    fn build_create_machine_request(vbox_handle: &str, name: &str, settings_file: Option<&str>) -> String {
+        let settings_file_xml = if let Some(path) = settings_file {
+            format!("<settingsFile>{}</settingsFile>", Self::escape_xml(path))
+        } else {
+            String::new()
+        };
+
+        format!(
+            r#"<ns0:IVirtualBox_createMachine xmlns:ns0="{}">
+                <_this>{}</_this>
+                <settingsFile>{}</settingsFile>
+                <name>{}</name>
+                <flags>0</flags>
+                <params></params>
+            </ns0:IVirtualBox_createMachine>"#,
+            VBOX_NS,
+            Self::escape_xml(vbox_handle),
+            settings_file_xml,
+            Self::escape_xml(name)
+        )
+    }
+
+    /// 构造删除虚拟机请求
+    fn build_delete_machine_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_delete xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_delete>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造创建快照请求
+    fn build_take_snapshot_request(console_handle: &str, name: &str, description: &str) -> String {
+        format!(
+            r#"<ns0:IConsole_takeSnapshot xmlns:ns0="{}">
+                <_this>{}</_this>
+                <name>{}</name>
+                <description>{}</description>
+            </ns0:IConsole_takeSnapshot>"#,
+            VBOX_NS,
+            Self::escape_xml(console_handle),
+            Self::escape_xml(name),
+            Self::escape_xml(description)
+        )
+    }
+
+    /// 构造恢复快照请求
+    fn build_restore_snapshot_request(machine_handle: &str, snapshot_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_restoreSnapshot xmlns:ns0="{}">
+                <_this>{}</_this>
+                <snapshot>{}</snapshot>
+            </ns0:IMachine_restoreSnapshot>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(snapshot_handle)
+        )
+    }
+
+    /// 构造删除快照请求
+    fn build_delete_snapshot_request(machine_handle: &str, snapshot_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_deleteSnapshot xmlns:ns0="{}">
+                <_this>{}</_this>
+                <snapshot>{}</snapshot>
+            </ns0:IMachine_deleteSnapshot>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(snapshot_handle)
+        )
+    }
+
+    /// 构造获取快照列表请求
+    fn build_get_snapshots_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getSnapshots xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getSnapshots>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造克隆虚拟机请求
+    fn build_clone_machine_request(machine_handle: &str, name: &str, mode: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_cloneTo xmlns:ns0="{}">
+                <_this>{}</_this>
+                <target>{}</target>
+                <mode>{}</mode>
+                <options>0</options>
+            </ns0:IMachine_cloneTo>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(name),
+            Self::escape_xml(mode)
+        )
+    }
+
+    /// 构造保存状态请求
+    fn build_save_state_request(console_handle: &str) -> String {
+        format!(
+            r#"<ns0:IConsole_saveState xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IConsole_saveState>"#,
+            VBOX_NS,
+            Self::escape_xml(console_handle)
         )
     }
 

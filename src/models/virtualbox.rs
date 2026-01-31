@@ -107,8 +107,76 @@ impl VirtualBox {
     /// # 返回
     /// 创建的虚拟机
     pub fn create_machine(&self, name: &str) -> Result<Machine> {
-        // TODO: 实现创建逻辑
-        Err(VboxError::InvalidInput("暂未实现".to_string()))
+        let client = self.ctx.client();
+        let machine_handle = client.create_machine(self.handle.as_str(), name, None)?;
+
+        // 获取虚拟机状态
+        let state_str = client
+            .get_machine_state(&machine_handle)
+            .unwrap_or_else(|_| "PoweredOff".to_string());
+        let state = parse_machine_state(&state_str);
+
+        Ok(Machine::new(
+            self.ctx.clone(),
+            Handle::new(machine_handle),
+            name.to_string(),
+            state,
+        ))
+    }
+
+    /// 创建带设置文件路径的新虚拟机
+    ///
+    /// # 参数
+    /// - `name`: 虚拟机名称
+    /// - `settings_file`: 设置文件路径
+    ///
+    /// # 返回
+    /// 创建的虚拟机
+    pub fn create_machine_with_settings(&self, name: &str, settings_file: &str) -> Result<Machine> {
+        let client = self.ctx.client();
+        let machine_handle = client.create_machine(self.handle.as_str(), name, Some(settings_file))?;
+
+        // 获取虚拟机状态
+        let state_str = client
+            .get_machine_state(&machine_handle)
+            .unwrap_or_else(|_| "PoweredOff".to_string());
+        let state = parse_machine_state(&state_str);
+
+        Ok(Machine::new(
+            self.ctx.clone(),
+            Handle::new(machine_handle),
+            name.to_string(),
+            state,
+        ))
+    }
+
+    /// 根据句柄获取虚拟机
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    ///
+    /// # 返回
+    /// 虚拟机对象
+    pub fn get_machine_by_handle(&self, machine_handle: &str) -> Result<Machine> {
+        let client = self.ctx.client();
+
+        // 获取虚拟机名称
+        let name = client
+            .get_machine_name(machine_handle)
+            .unwrap_or_else(|_| "Unknown".to_string());
+
+        // 获取虚拟机状态
+        let state_str = client
+            .get_machine_state(machine_handle)
+            .unwrap_or_else(|_| "PoweredOff".to_string());
+        let state = parse_machine_state(&state_str);
+
+        Ok(Machine::new(
+            self.ctx.clone(),
+            Handle::new(machine_handle.to_string()),
+            name,
+            state,
+        ))
     }
 
     /// 登出
