@@ -5,6 +5,7 @@ use crate::context::Context;
 use crate::handle::Handle;
 use crate::error::{Result, VboxError};
 use crate::models::base::BaseModel;
+use crate::constants::MachineState;
 use super::Machine;
 
 /// VirtualBox 主模型
@@ -39,8 +40,31 @@ impl VirtualBox {
     /// # 返回
     /// 虚拟机列表
     pub fn get_machines(&self) -> Result<Vec<Machine>> {
-        // TODO: 实现 SOAP 调用获取虚拟机列表
-        Ok(vec![])
+        let client = self.ctx.client();
+        let handles = client.get_machines(self.handle.as_str())?;
+
+        let mut machines = Vec::new();
+        for machine_handle in handles {
+            // 获取虚拟机名称
+            let name = client
+                .get_machine_name(&machine_handle)
+                .unwrap_or_else(|_| "Unknown".to_string());
+
+            // 获取虚拟机状态
+            let state_str = client
+                .get_machine_state(&machine_handle)
+                .unwrap_or_else(|_| "PoweredOff".to_string());
+            let state = parse_machine_state(&state_str);
+
+            machines.push(Machine::new(
+                self.ctx.clone(),
+                Handle::new(machine_handle),
+                name,
+                state,
+            ));
+        }
+
+        Ok(machines)
     }
 
     /// 根据名称或 ID 查找虚拟机
@@ -51,8 +75,28 @@ impl VirtualBox {
     /// # 返回
     /// 找到的虚拟机，如果不存在则返回错误
     pub fn find_machine(&self, name_or_id: &str) -> Result<Machine> {
-        // TODO: 实现查找逻辑
-        Err(VboxError::ObjectNotFound(name_or_id.to_string()))
+        let client = self.ctx.client();
+
+        // 尝试按名称查找
+        let machine_handle = client.find_machine(self.handle.as_str(), name_or_id)?;
+
+        // 获取虚拟机名称
+        let name = client
+            .get_machine_name(&machine_handle)
+            .unwrap_or_else(|_| name_or_id.to_string());
+
+        // 获取虚拟机状态
+        let state_str = client
+            .get_machine_state(&machine_handle)
+            .unwrap_or_else(|_| "PoweredOff".to_string());
+        let state = parse_machine_state(&state_str);
+
+        Ok(Machine::new(
+            self.ctx.clone(),
+            Handle::new(machine_handle),
+            name,
+            state,
+        ))
     }
 
     /// 创建新虚拟机
@@ -65,6 +109,12 @@ impl VirtualBox {
     pub fn create_machine(&self, name: &str) -> Result<Machine> {
         // TODO: 实现创建逻辑
         Err(VboxError::InvalidInput("暂未实现".to_string()))
+    }
+
+    /// 登出
+    pub fn logout(&self) -> Result<()> {
+        let client = self.ctx.client();
+        client.logoff(self.handle.as_str())
     }
 }
 
@@ -81,5 +131,17 @@ impl BaseModel for VirtualBox {
         Ok(serde_json::json!({
             "handle": self.handle.as_str(),
         }))
+    }
+}
+
+/// 解析虚拟机状态字符串
+fn parse_machine_state(state_str: &str) -> MachineState {
+    match state_str {
+        "Running" => MachineState::Starting,
+        "PoweredOff" => MachineState::PoweredOff,
+        "Saved" => MachineState::Saved,
+        "Teleported" => MachineState::Teleported,
+        "Aborted" => MachineState::PoweredOff,
+        _ => MachineState::Stopped,
     }
 }

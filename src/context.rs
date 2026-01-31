@@ -7,6 +7,7 @@ use crate::handle::Handle;
 /// 操作上下文
 ///
 /// 存储当前操作的状态和对象引用
+#[derive(Clone)]
 pub struct Context {
     /// SOAP 客户端
     client: Arc<SoapClient>,

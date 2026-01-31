@@ -45,10 +45,7 @@ impl SoapClient {
     pub fn logon(&mut self, username: &str, password: &str) -> Result<String> {
         let body = Self::build_logon_request(username, password);
         let response = self.soap_request("IWebsessionManager_logon", &body)?;
-
-        // 解析响应获取 VirtualBox 句柄
-        let handle = Self::extract_handle(&response)?;
-        Ok(handle)
+        Self::extract_handle(&response)
     }
 
     /// 登出
@@ -59,6 +56,143 @@ impl SoapClient {
         let body = Self::build_logoff_request(handle);
         self.soap_request("IWebsessionManager_logoff", &body)?;
         Ok(())
+    }
+
+    /// 获取虚拟机列表
+    ///
+    /// # 参数
+    /// - `vbox_handle`: VirtualBox 对象句柄
+    ///
+    /// # 返回
+    /// 虚拟机句柄列表
+    pub fn get_machines(&self, vbox_handle: &str) -> Result<Vec<String>> {
+        let body = Self::build_get_machines_request(vbox_handle);
+        let response = self.soap_request("IVirtualBox_getMachines", &body)?;
+        Self::extract_array_handle(&response)
+    }
+
+    /// 根据名称查找虚拟机
+    ///
+    /// # 参数
+    /// - `vbox_handle`: VirtualBox 对象句柄
+    /// - `name`: 虚拟机名称
+    ///
+    /// # 返回
+    /// 虚拟机句柄
+    pub fn find_machine(&self, vbox_handle: &str, name: &str) -> Result<String> {
+        let body = Self::build_find_machine_request(vbox_handle, name);
+        let response = self.soap_request("IVirtualBox_findMachine", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 启动虚拟机
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `session_handle`: 会话句柄
+    ///
+    /// # 返回
+    /// 进程 ID
+    pub fn launch_vm_process(
+        &self,
+        machine_handle: &str,
+        session_handle: &str,
+    ) -> Result<u32> {
+        let body = Self::build_launch_vm_request(machine_handle, session_handle, "headless");
+        let response = self.soap_request("IMachine_launchVMProcess", &body)?;
+        Self::extract_pid(&response)
+    }
+
+    /// 停止虚拟机
+    ///
+    /// # 参数
+    /// - `console_handle`: Console 对象句柄
+    pub fn power_down(&self, console_handle: &str) -> Result<()> {
+        let body = Self::build_power_down_request(console_handle);
+        self.soap_request("IConsole_powerDown", &body)?;
+        Ok(())
+    }
+
+    /// 获取会话对象
+    ///
+    /// # 参数
+    /// - `vbox_handle`: VirtualBox 对象句柄
+    ///
+    /// # 返回
+    /// 会话句柄
+    pub fn get_session_object(&self, vbox_handle: &str) -> Result<String> {
+        let body = Self::build_get_session_object_request(vbox_handle);
+        let response = self.soap_request("IWebsessionManager_getSessionObject", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 锁定虚拟机进行会话
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `session_handle`: 会话句柄
+    /// - `lock_type`: 锁定类型 ("shared" 或 "write")
+    pub fn lock_machine(
+        &self,
+        machine_handle: &str,
+        session_handle: &str,
+        lock_type: &str,
+    ) -> Result<()> {
+        let body = Self::build_lock_machine_request(machine_handle, session_handle, lock_type);
+        self.soap_request("IMachine_lockMachine", &body)?;
+        Ok(())
+    }
+
+    /// 解锁虚拟机
+    ///
+    /// # 参数
+    /// - `session_handle`: 会话句柄
+    pub fn unlock_machine(&self, session_handle: &str) -> Result<()> {
+        let body = Self::build_unlock_machine_request(session_handle);
+        self.soap_request("ISession_unlockMachine", &body)?;
+        Ok(())
+    }
+
+    /// 获取会话的 Console 对象
+    ///
+    /// # 参数
+    /// - `session_handle`: 会话句柄
+    ///
+    /// # 返回
+    /// Console 对象句柄，如果虚拟机未运行则返回空字符串
+    pub fn get_console(&self, session_handle: &str) -> Result<String> {
+        let body = Self::build_get_console_request(session_handle);
+        let response = self.soap_request("ISession_getConsole", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 获取虚拟机名称
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_machine_name(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_name_request(machine_handle);
+        let response = self.soap_request("IMachine_getName", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 获取虚拟机状态
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_machine_state(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_state_request(machine_handle);
+        let response = self.soap_request("IMachine_getState", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 通用 SOAP 方法调用
+    ///
+    /// # 参数
+    /// - `operation`: SOAP 操作名称
+    /// - `body`: 请求体内容
+    pub fn call(&self, operation: &str, body: &str) -> Result<String> {
+        self.soap_request(operation, body)
     }
 
     /// 调用 SOAP 方法
@@ -80,11 +214,14 @@ impl SoapClient {
             .body(envelope)
             .send()?;
 
-        if !response.status().is_success() {
-            return Err(VboxError::SoapRequestFailed(response.status().to_string()));
+        let status = response.status();
+        let response_text = response.text()?;
+
+        if !status.is_success() {
+            return Err(VboxError::SoapRequestFailed(status.to_string()));
         }
 
-        Ok(response.text()?)
+        Ok(response_text)
     }
 
     /// 构造 SOAP 信封
@@ -92,71 +229,319 @@ impl SoapClient {
     /// # 参数
     /// - `body`: 请求体内容
     fn build_envelope(body: &str) -> String {
+        // 匹配 zeep 的格式：没有 Header，Body 上没有命名空间
         format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<soapenv:Envelope xmlns:soapenv="{}" xmlns:vbox="{}">
-    <soapenv:Header/>
-    <soapenv:Body>{}</soapenv:Body>
-</soapenv:Envelope>"#,
-            SOAP_NS, VBOX_NS, body
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<soap-env:Envelope xmlns:soap-env="{}">
+<soap-env:Body>{}</soap-env:Body>
+</soap-env:Envelope>"#,
+            SOAP_NS, body
         )
     }
 
     /// 构造登录请求
-    ///
-    /// # 参数
-    /// - `username`: 用户名
-    /// - `password`: 密码
     fn build_logon_request(username: &str, password: &str) -> String {
         format!(
-            r#"<vbox:IWebsessionManager_logon>
-                <vbox:username>{}</vbox:username>
-                <vbox:password>{}</vbox:password>
-            </vbox:IWebsessionManager_logon>"#,
+            r#"<ns0:IWebsessionManager_logon xmlns:ns0="{}">
+                <username>{}</username>
+                <password>{}</password>
+            </ns0:IWebsessionManager_logon>"#,
+            VBOX_NS,
             Self::escape_xml(username),
             Self::escape_xml(password)
         )
     }
 
     /// 构造登出请求
-    ///
-    /// # 参数
-    /// - `handle`: VirtualBox 对象句柄
     fn build_logoff_request(handle: &str) -> String {
         format!(
-            r#"<vbox:IWebsessionManager_logoff>
-                <vbox:ref>{}</vbox:ref>
-            </vbox:IWebsessionManager_logoff>"#,
+            r#"<ns0:IWebsessionManager_logoff xmlns:ns0="{}">
+                <refIVirtualBox>{}</refIVirtualBox>
+            </ns0:IWebsessionManager_logoff>"#,
+            VBOX_NS,
             Self::escape_xml(handle)
         )
     }
 
+    /// 构造查找虚拟机请求
+    fn build_find_machine_request(vbox_handle: &str, name: &str) -> String {
+        format!(
+            r#"<ns0:IVirtualBox_findMachine xmlns:ns0="{}">
+                <_this>{}</_this>
+                <nameOrId>{}</nameOrId>
+            </ns0:IVirtualBox_findMachine>"#,
+            VBOX_NS,
+            Self::escape_xml(vbox_handle),
+            Self::escape_xml(name)
+        )
+    }
+
+    /// 构造启动虚拟机请求
+    fn build_launch_vm_request(
+        machine_handle: &str,
+        session_handle: &str,
+        mode: &str,
+    ) -> String {
+        format!(
+            r#"<ns0:IMachine_launchVMProcess xmlns:ns0="{}">
+                <_this>{}</_this>
+                <session>{}</session>
+                <name>{}</name>
+                <environment></environment>
+            </ns0:IMachine_launchVMProcess>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(session_handle),
+            Self::escape_xml(mode)
+        )
+    }
+
+    /// 构造关闭虚拟机请求
+    fn build_power_down_request(console_handle: &str) -> String {
+        format!(
+            r#"<ns0:IConsole_powerDown xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IConsole_powerDown>"#,
+            VBOX_NS,
+            Self::escape_xml(console_handle)
+        )
+    }
+
+    /// 构造获取 Console 对象请求
+    fn build_get_console_request(session_handle: &str) -> String {
+        format!(
+            r#"<ns0:ISession_getConsole xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:ISession_getConsole>"#,
+            VBOX_NS,
+            Self::escape_xml(session_handle)
+        )
+    }
+
+    /// 构造获取会话对象请求
+    fn build_get_session_object_request(vbox_handle: &str) -> String {
+        format!(
+            r#"<ns0:IWebsessionManager_getSessionObject xmlns:ns0="{}">
+                <refIVirtualBox>{}</refIVirtualBox>
+            </ns0:IWebsessionManager_getSessionObject>"#,
+            VBOX_NS,
+            Self::escape_xml(vbox_handle)
+        )
+    }
+
+    /// 构造锁定虚拟机请求
+    fn build_lock_machine_request(
+        machine_handle: &str,
+        session_handle: &str,
+        lock_type: &str,
+    ) -> String {
+        format!(
+            r#"<ns0:IMachine_lockMachine xmlns:ns0="{}">
+                <_this>{}</_this>
+                <session>{}</session>
+                <lockType>{}</lockType>
+            </ns0:IMachine_lockMachine>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(session_handle),
+            Self::escape_xml(lock_type)
+        )
+    }
+
+    /// 构造解锁虚拟机请求
+    fn build_unlock_machine_request(session_handle: &str) -> String {
+        format!(
+            r#"<ns0:ISession_unlockMachine xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:ISession_unlockMachine>"#,
+            VBOX_NS,
+            Self::escape_xml(session_handle)
+        )
+    }
+
+    /// 构造获取虚拟机名称请求
+    fn build_get_name_request(handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getName xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getName>"#,
+            VBOX_NS,
+            Self::escape_xml(handle)
+        )
+    }
+
+    /// 构造获取虚拟机状态请求
+    fn build_get_state_request(handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getState xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getState>"#,
+            VBOX_NS,
+            Self::escape_xml(handle)
+        )
+    }
+
+    /// 构造获取虚拟机列表请求
+    fn build_get_machines_request(vbox_handle: &str) -> String {
+        format!(
+            r#"<ns0:IVirtualBox_getMachines xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IVirtualBox_getMachines>"#,
+            VBOX_NS,
+            Self::escape_xml(vbox_handle)
+        )
+    }
+
     /// 从 SOAP 响应中提取句柄
-    ///
-    /// # 参数
-    /// - `response`: SOAP 响应 XML
     fn extract_handle(response: &str) -> Result<String> {
-        // 简化解析：查找 returnval 标签
+        // 首先尝试匹配 <returnval>value</returnval>
         if let Some(start) = response.find("<returnval>") {
             if let Some(end) = response.find("</returnval>") {
-                let handle = &response[start + 10..end];
-                return Ok(handle.trim().to_string());
+                // 跳过 "<returnval>" 这个标签（11个字符）
+                let handle = &response[start + 11..end];
+                let trimmed = handle.trim();
+                if !trimmed.is_empty() {
+                    return Ok(trimmed.to_string());
+                }
             }
         }
+
+        // 尝试匹配 <returnval/>（空自闭合标签）
+        if let Some(pos) = response.find("<returnval/>") {
+            return Ok(String::new());
+        }
+
+        // 尝试匹配 <returnval value="xxx"/>（属性形式）
+        if let Some(start) = response.find("<returnval ") {
+            if let Some(end) = response.find("/>") {
+                let tag_content = &response[start + 11..end];
+                if let Some(value_start) = tag_content.find("value=\"") {
+                    let value_part = &tag_content[value_start + 7..];
+                    if let Some(value_end) = value_part.find("\"") {
+                        return Ok(value_part[..value_end].to_string());
+                    }
+                }
+            }
+        }
+
         Err(VboxError::SoapRequestFailed(
             "无法从响应中提取句柄".to_string(),
         ))
     }
 
+    /// 从 SOAP 响应中提取句柄数组
+    fn extract_array_handle(response: &str) -> Result<Vec<String>> {
+        let mut handles = Vec::new();
+        let mut search_start = 0;
+
+        // 搜索所有 returnval 标签（不考虑命名空间）
+        while let Some(start) = response[search_start..].find("<returnval>") {
+            let absolute_start = search_start + start;
+            if let Some(end) = response[absolute_start..].find("</returnval>") {
+                let absolute_end = absolute_start + end;
+                let handle = &response[absolute_start + 11..absolute_end];
+                let trimmed = handle.trim();
+                if !trimmed.is_empty() {
+                    handles.push(trimmed.to_string());
+                }
+                search_start = absolute_end + 11;
+            } else {
+                break;
+            }
+        }
+
+        // 如果没有找到任何 returnval，返回空数组而不是错误
+        Ok(handles)
+    }
+
+    /// 从 SOAP 响应中提取字符串值
+    fn extract_string_value(response: &str) -> Result<String> {
+        Self::extract_handle(response)
+    }
+
+    /// 从 SOAP 响应中提取进程 ID
+    fn extract_pid(response: &str) -> Result<u32> {
+        let handle = Self::extract_handle(response)?;
+        handle
+            .parse()
+            .map_err(|_| VboxError::SoapRequestFailed("无效的进程 ID".to_string()))
+    }
+
     /// XML 转义
-    ///
-    /// # 参数
-    /// - `s`: 需要转义的字符串
     fn escape_xml(s: &str) -> String {
         s.replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;")
             .replace('"', "&quot;")
             .replace('\'', "&apos;")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_escape_xml() {
+        assert_eq!(SoapClient::escape_xml("test"), "test");
+        assert_eq!(SoapClient::escape_xml("<test>"), "&lt;test&gt;");
+        assert_eq!(SoapClient::escape_xml("\"test\""), "&quot;test&quot;");
+        assert_eq!(SoapClient::escape_xml("'test'"), "&apos;test&apos;");
+        assert_eq!(SoapClient::escape_xml("a&b"), "a&amp;b");
+    }
+
+    #[test]
+    fn test_build_envelope() {
+        let body = "<test>content</test>";
+        let envelope = SoapClient::build_envelope(body);
+        assert!(envelope.contains("<soap-env:Envelope"));
+        assert!(envelope.contains("<test>content</test>"));
+        assert!(envelope.contains("</soap-env:Body>"));
+    }
+
+    #[test]
+    fn test_extract_handle() {
+        let response = r#"<?xml version="1.0"?><returnval>test-handle-123</returnval>"#;
+        let handle = SoapClient::extract_handle(response).unwrap();
+        assert_eq!(handle, "test-handle-123");
+    }
+
+    #[test]
+    fn test_extract_handle_invalid() {
+        let response = r#"<?xml version="1.0"?><nohandle>test</nohandle>"#;
+        assert!(SoapClient::extract_handle(response).is_err());
+    }
+
+    #[test]
+    fn test_extract_array_handle() {
+        let response = r#"<?xml version="1.0"?>
+            <returnval>handle1</returnval>
+            <returnval>handle2</returnval>
+            <returnval>handle3</returnval>"#;
+        let handles = SoapClient::extract_array_handle(response).unwrap();
+        assert_eq!(handles.len(), 3);
+        assert_eq!(handles[0], "handle1");
+        assert_eq!(handles[1], "handle2");
+        assert_eq!(handles[2], "handle3");
+    }
+
+    #[test]
+    fn test_extract_array_handle_empty() {
+        let response = r#"<?xml version="1.0"?><nohandles></nohandles>"#;
+        let handles = SoapClient::extract_array_handle(response).unwrap();
+        assert_eq!(handles.len(), 0);
+    }
+
+    #[test]
+    fn test_extract_pid() {
+        let response = r#"<?xml version="1.0"?><returnval>12345</returnval>"#;
+        let pid = SoapClient::extract_pid(response).unwrap();
+        assert_eq!(pid, 12345);
+    }
+
+    #[test]
+    fn test_extract_pid_invalid() {
+        let response = r#"<?xml version="1.0"?><returnval>not-a-number</returnval>"#;
+        assert!(SoapClient::extract_pid(response).is_err());
     }
 }

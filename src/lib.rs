@@ -52,7 +52,9 @@ pub fn connect(
     let handle_str = client.logon(username, password)?;
     let handle = Handle::new(handle_str);
 
-    let ctx = Context::new(std::sync::Arc::new(client));
+    let mut ctx = Context::new(std::sync::Arc::new(client));
+    ctx.set_api_handle(handle.clone());
+
     let mut vbox = VirtualBox::new(ctx);
     vbox.set_handle(handle);
 
@@ -74,5 +76,30 @@ mod tests {
     fn test_handle_empty() {
         let handle = Handle::new(String::new());
         assert!(handle.is_empty());
+    }
+
+    #[test]
+    fn test_handle_from_str() {
+        let handle: Handle = "test-handle".into();
+        assert_eq!(handle.as_str(), "test-handle");
+    }
+
+    #[test]
+    fn test_handle_display() {
+        let handle = Handle::new("test-handle".to_string());
+        assert_eq!(format!("{}", handle), "test-handle");
+    }
+
+    #[test]
+    fn test_error_display() {
+        let err = VboxError::ObjectNotFound("test-vm".to_string());
+        assert_eq!(format!("{}", err), "未找到对象: test-vm");
+    }
+
+    #[test]
+    fn test_machine_state_display() {
+        // MachineState 应该能够正常显示
+        let state = MachineState::PoweredOff;
+        assert_eq!(format!("{:?}", state), "PoweredOff");
     }
 }

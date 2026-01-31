@@ -20,25 +20,54 @@ pub struct Machine {
 
 impl Machine {
     /// 创建新的虚拟机实例
-    pub fn new(ctx: Context, handle: Handle, name: String) -> Self {
+    pub fn new(ctx: Context, handle: Handle, name: String, state: MachineState) -> Self {
         Self {
             ctx,
             handle,
             name,
-            state: MachineState::PoweredOff,
+            state,
         }
     }
 
     /// 启动虚拟机
     pub fn start(&self) -> Result<()> {
-        // TODO: 实现 SOAP 调用启动虚拟机
-        Err(VboxError::InvalidInput("暂未实现".to_string()))
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 锁定虚拟机（使用 Shared 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+
+        // 启动虚拟机
+        client.launch_vm_process(self.handle.as_str(), &session_handle)?;
+
+        // 解锁
+        client.unlock_machine(&session_handle)?;
+
+        Ok(())
     }
 
     /// 停止虚拟机
     pub fn stop(&self) -> Result<()> {
-        // TODO: 实现 SOAP 调用停止虚拟机
-        Err(VboxError::InvalidInput("暂未实现".to_string()))
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 锁定虚拟机（使用 Write 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Write")?;
+
+        // 获取 Console
+        let console_handle = client.get_console(&session_handle)?;
+
+        // 关闭虚拟机
+        client.power_down(&console_handle)?;
+
+        // 解锁
+        client.unlock_machine(&session_handle)?;
+
+        Ok(())
     }
 
     /// 暂停虚拟机
@@ -62,6 +91,15 @@ impl Machine {
     pub fn state(&self) -> MachineState {
         self.state
     }
+
+    /// 刷新虚拟机状态
+    pub fn refresh_state(&mut self) -> Result<()> {
+        let client = self.ctx.client();
+        let state_str = client.get_machine_state(self.handle.as_str())
+            .unwrap_or_else(|_| "PoweredOff".to_string());
+        self.state = parse_machine_state(&state_str);
+        Ok(())
+    }
 }
 
 impl BaseModel for Machine {
@@ -79,5 +117,17 @@ impl BaseModel for Machine {
             "name": self.name,
             "state": format!("{:?}", self.state),
         }))
+    }
+}
+
+/// 解析虚拟机状态字符串
+fn parse_machine_state(state_str: &str) -> MachineState {
+    match state_str {
+        "Running" => MachineState::Starting,
+        "PoweredOff" => MachineState::PoweredOff,
+        "Saved" => MachineState::Saved,
+        "Teleported" => MachineState::Teleported,
+        "Aborted" => MachineState::PoweredOff,
+        _ => MachineState::Stopped,
     }
 }
