@@ -318,6 +318,203 @@ impl SoapClient {
         self.soap_request(operation, body)
     }
 
+    /// 获取虚拟机内存大小
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_machine_memory_size(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_memory_size_request(machine_handle);
+        let response = self.soap_request("IMachine_getMemorySize", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 设置虚拟机内存大小
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `memory_size_mb`: 内存大小（MB）
+    pub fn set_machine_memory_size(&self, machine_handle: &str, memory_size_mb: u32) -> Result<()> {
+        let body = Self::build_set_memory_size_request(machine_handle, memory_size_mb);
+        self.soap_request("IMachine_setMemorySize", &body)?;
+        Ok(())
+    }
+
+    /// 获取虚拟机 CPU 数量
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_machine_cpu_count(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_cpu_count_request(machine_handle);
+        let response = self.soap_request("IMachine_getCPUCount", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 设置虚拟机 CPU 数量
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `cpu_count`: CPU 数量
+    pub fn set_machine_cpu_count(&self, machine_handle: &str, cpu_count: u32) -> Result<()> {
+        let body = Self::build_set_cpu_count_request(machine_handle, cpu_count);
+        self.soap_request("IMachine_setCPUCount", &body)?;
+        Ok(())
+    }
+
+    /// 获取虚拟机 VRAM 大小
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_machine_vram_size(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_vram_size_request(machine_handle);
+        let response = self.soap_request("IMachine_getGraphicsAdapter", &body)?;
+        let adapter_handle = Self::extract_handle(&response)?;
+
+        let vram_body = Self::build_graphics_adapter_get_vram_request(&adapter_handle);
+        let vram_response = self.soap_request("IGraphicsAdapter_getVRAMSize", &vram_body)?;
+        Self::extract_string_value(&vram_response)
+    }
+
+    /// 设置虚拟机 VRAM 大小
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `vram_size_mb`: VRAM 大小（MB）
+    pub fn set_machine_vram_size(&self, machine_handle: &str, vram_size_mb: u32) -> Result<()> {
+        let body = Self::build_get_vram_size_request(machine_handle);
+        let response = self.soap_request("IMachine_getGraphicsAdapter", &body)?;
+        let adapter_handle = Self::extract_handle(&response)?;
+
+        let set_body = Self::build_graphics_adapter_set_vram_request(&adapter_handle, vram_size_mb);
+        self.soap_request("IGraphicsAdapter_setVRAMSize", &set_body)?;
+        Ok(())
+    }
+
+    /// 获取图形适配器
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_graphics_adapter(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_graphics_adapter_request(machine_handle);
+        let response = self.soap_request("IMachine_getGraphicsAdapter", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 通过图形适配器获取 VRAM 大小
+    ///
+    /// # 参数
+    /// - `adapter_handle`: 图形适配器句柄
+    pub fn graphics_adapter_get_vram(&self, adapter_handle: &str) -> Result<String> {
+        let body = Self::build_graphics_adapter_get_vram_request(adapter_handle);
+        let response = self.soap_request("IGraphicsAdapter_getVRAMSize", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 通过图形适配器设置 VRAM 大小
+    ///
+    /// # 参数
+    /// - `adapter_handle`: 图形适配器句柄
+    /// - `vram_size_mb`: VRAM 大小（MB）
+    pub fn graphics_adapter_set_vram(&self, adapter_handle: &str, vram_size_mb: u32) -> Result<()> {
+        let body = Self::build_graphics_adapter_set_vram_request(adapter_handle, vram_size_mb);
+        self.soap_request("IGraphicsAdapter_setVRAMSize", &body)?;
+        Ok(())
+    }
+
+    /// 注册虚拟机
+    ///
+    /// # 参数
+    /// - `vbox_handle`: VirtualBox 对象句柄
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn register_machine(&self, vbox_handle: &str, machine_handle: &str) -> Result<()> {
+        let body = Self::build_register_machine_request(vbox_handle, machine_handle);
+        self.soap_request("IVirtualBox_registerMachine", &body)?;
+        Ok(())
+    }
+
+    /// 注销虚拟机
+    ///
+    /// # 参数
+    /// - `vbox_handle`: VirtualBox 对象句柄
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn unregister_machine(&self, vbox_handle: &str, machine_handle: &str) -> Result<()> {
+        let body = Self::build_unregister_machine_request(vbox_handle, machine_handle);
+        self.soap_request("IMachine_unregister", &body)?;
+        Ok(())
+    }
+
+    /// 保存虚拟机设置
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn save_settings(&self, machine_handle: &str) -> Result<()> {
+        let body = Self::build_save_settings_request(machine_handle);
+        self.soap_request("IMachine_saveSettings", &body)?;
+        Ok(())
+    }
+
+    /// 获取平台架构
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_platform_architecture(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_platform_architecture_request(machine_handle);
+        let response = self.soap_request("IMachine_getPlatformArchitecture", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 设置平台架构
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `architecture`: 平台架构 ("x86", "arm")
+    pub fn set_platform_architecture(&self, machine_handle: &str, architecture: &str) -> Result<()> {
+        let body = Self::build_set_platform_architecture_request(machine_handle, architecture);
+        self.soap_request("IMachine_setPlatformArchitecture", &body)?;
+        Ok(())
+    }
+
+    /// 获取芯片组类型
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_chipset_type(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_chipset_type_request(machine_handle);
+        let response = self.soap_request("IMachine_getChipsetType", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 设置芯片组类型
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `chipset_type`: 芯片组类型 ("PIIX3", "PIIX4", "ICH9")
+    pub fn set_chipset_type(&self, machine_handle: &str, chipset_type: &str) -> Result<()> {
+        let body = Self::build_set_chipset_type_request(machine_handle, chipset_type);
+        self.soap_request("IMachine_setChipsetType", &body)?;
+        Ok(())
+    }
+
+    /// 获取显示控制器类型
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    pub fn get_graphics_controller_type(&self, machine_handle: &str) -> Result<String> {
+        let body = Self::build_get_graphics_controller_type_request(machine_handle);
+        let response = self.soap_request("IMachine_getGraphicsControllerType", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 设置显示控制器类型
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `controller_type`: 显示控制器类型 ("Null", "VBoxVGA", "VMSVGA")
+    pub fn set_graphics_controller_type(&self, machine_handle: &str, controller_type: &str) -> Result<()> {
+        let body = Self::build_set_graphics_controller_type_request(machine_handle, controller_type);
+        self.soap_request("IMachine_setGraphicsControllerType", &body)?;
+        Ok(())
+    }
+
     /// 调用 SOAP 方法
     ///
     /// # 参数
@@ -553,6 +750,7 @@ impl SoapClient {
             String::new()
         };
 
+        // 添加平台架构参数，VirtualBox 7.x 需要指定
         format!(
             r#"<ns0:IVirtualBox_createMachine xmlns:ns0="{}">
                 <_this>{}</_this>
@@ -560,6 +758,7 @@ impl SoapClient {
                 <name>{}</name>
                 <flags>0</flags>
                 <params></params>
+                <platformArchitecture>x86</platformArchitecture>
             </ns0:IVirtualBox_createMachine>"#,
             VBOX_NS,
             Self::escape_xml(vbox_handle),
@@ -658,6 +857,220 @@ impl SoapClient {
         )
     }
 
+    /// 构造获取内存大小请求
+    fn build_get_memory_size_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getMemorySize xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getMemorySize>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造设置内存大小请求
+    fn build_set_memory_size_request(machine_handle: &str, memory_size_mb: u32) -> String {
+        format!(
+            r#"<ns0:IMachine_setMemorySize xmlns:ns0="{}">
+                <_this>{}</_this>
+                <memorySize>{}</memorySize>
+            </ns0:IMachine_setMemorySize>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            memory_size_mb
+        )
+    }
+
+    /// 构造获取 CPU 数量请求
+    fn build_get_cpu_count_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getCPUCount xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getCPUCount>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造设置 CPU 数量请求
+    fn build_set_cpu_count_request(machine_handle: &str, cpu_count: u32) -> String {
+        format!(
+            r#"<ns0:IMachine_setCPUCount xmlns:ns0="{}">
+                <_this>{}</_this>
+                <cpuCount>{}</cpuCount>
+            </ns0:IMachine_setCPUCount>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            cpu_count
+        )
+    }
+
+    /// 构造获取 VRAM 大小请求（通过图形适配器）
+    fn build_get_vram_size_request(machine_handle: &str) -> String {
+        // 首先获取图形适配器，然后获取 VRAM
+        format!(
+            r#"<ns0:IMachine_getGraphicsAdapter xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getGraphicsAdapter>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造设置 VRAM 大小请求（通过图形适配器）
+    fn build_set_vram_size_request(machine_handle: &str, vram_size_mb: u32) -> String {
+        // 这个方法需要两步：先获取图形适配器，然后设置 VRAM
+        format!(
+            r#"<ns0:IMachine_getGraphicsAdapter xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getGraphicsAdapter>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造获取显示控制器类型请求
+    fn build_get_graphics_controller_type_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getGraphicsControllerType xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getGraphicsControllerType>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造设置显示控制器类型请求
+    fn build_set_graphics_controller_type_request(machine_handle: &str, controller_type: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_setGraphicsControllerType xmlns:ns0="{}">
+                <_this>{}</_this>
+                <graphicsControllerType>{}</graphicsControllerType>
+            </ns0:IMachine_setGraphicsControllerType>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(controller_type)
+        )
+    }
+
+    /// 构造获取图形适配器请求
+    fn build_get_graphics_adapter_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getGraphicsAdapter xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getGraphicsAdapter>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造获取 VRAM 大小请求（通过图形适配器）
+    fn build_graphics_adapter_get_vram_request(adapter_handle: &str) -> String {
+        format!(
+            r#"<ns0:IGraphicsAdapter_getVRAMSize xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IGraphicsAdapter_getVRAMSize>"#,
+            VBOX_NS,
+            Self::escape_xml(adapter_handle)
+        )
+    }
+
+    /// 构造设置 VRAM 大小请求（通过图形适配器）
+    fn build_graphics_adapter_set_vram_request(adapter_handle: &str, vram_size_mb: u32) -> String {
+        format!(
+            r#"<ns0:IGraphicsAdapter_setVRAMSize xmlns:ns0="{}">
+                <_this>{}</_this>
+                <VRAMSize>{}</VRAMSize>
+            </ns0:IGraphicsAdapter_setVRAMSize>"#,
+            VBOX_NS,
+            Self::escape_xml(adapter_handle),
+            vram_size_mb
+        )
+    }
+
+    /// 构造获取芯片组类型请求
+    fn build_get_chipset_type_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getChipsetType xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getChipsetType>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造设置芯片组类型请求
+    fn build_set_chipset_type_request(machine_handle: &str, chipset_type: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_setChipsetType xmlns:ns0="{}">
+                <_this>{}</_this>
+                <chipsetType>{}</chipsetType>
+            </ns0:IMachine_setChipsetType>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(chipset_type)
+        )
+    }
+
+    /// 构造获取平台架构请求
+    fn build_get_platform_architecture_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getPlatformArchitecture xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getPlatformArchitecture>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造设置平台架构请求
+    fn build_set_platform_architecture_request(machine_handle: &str, architecture: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_setPlatformArchitecture xmlns:ns0="{}">
+                <_this>{}</_this>
+                <platformArchitecture>{}</platformArchitecture>
+            </ns0:IMachine_setPlatformArchitecture>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(architecture)
+        )
+    }
+
+    /// 构造保存设置请求
+    fn build_save_settings_request(machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_saveSettings xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_saveSettings>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造注册虚拟机请求
+    fn build_register_machine_request(vbox_handle: &str, machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IVirtualBox_registerMachine xmlns:ns0="{}">
+                <_this>{}</_this>
+                <machine>{}</machine>
+            </ns0:IVirtualBox_registerMachine>"#,
+            VBOX_NS,
+            Self::escape_xml(vbox_handle),
+            Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造注销虚拟机请求
+    fn build_unregister_machine_request(vbox_handle: &str, machine_handle: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_unregister xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_unregister>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        )
+    }
+
     /// 从 SOAP 响应中提取句柄
     fn extract_handle(response: &str) -> Result<String> {
         // 首先尝试匹配 <returnval>value</returnval>
@@ -693,6 +1106,14 @@ impl SoapClient {
         Err(VboxError::SoapRequestFailed(
             "无法从响应中提取句柄".to_string(),
         ))
+    }
+
+    /// 从 SOAP 响应中提取 PID（进程 ID）
+    fn extract_pid(response: &str) -> Result<u32> {
+        let handle = Self::extract_handle(response)?;
+        handle.parse::<u32>().map_err(|_| {
+            VboxError::SoapRequestFailed(format!("无法解析 PID: {}", handle))
+        })
     }
 
     /// 从 SOAP 响应中提取句柄数组

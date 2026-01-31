@@ -231,6 +231,157 @@ impl Machine {
         client.delete_machine(self.handle.as_str())?;
         Ok(())
     }
+
+    /// 获取虚拟机内存大小（MB）
+    pub fn get_memory_size(&self) -> Result<u32> {
+        let client = self.ctx.client();
+        let value = client.get_machine_memory_size(self.handle.as_str())?;
+        value.parse::<u32>().map_err(|_| {
+            VboxError::SoapRequestFailed(format!("无法解析内存大小: {}", value))
+        })
+    }
+
+    /// 设置虚拟机内存大小（MB）
+    ///
+    /// # 参数
+    /// - `memory_size_mb`: 内存大小（MB）
+    ///
+    /// 注意：此方法需要虚拟机处于可变状态，需要使用会话锁定
+    pub fn set_memory_size(&self, memory_size_mb: u32) -> Result<()> {
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 使用写锁锁定虚拟机
+        client.lock_machine(self.handle.as_str(), &session_handle, "Write")?;
+
+        // 设置内存大小
+        let result = client.set_machine_memory_size(self.handle.as_str(), memory_size_mb);
+
+        // 保存设置
+        let _ = client.save_settings(self.handle.as_str());
+
+        // 解锁
+        let _ = client.unlock_machine(&session_handle);
+
+        result
+    }
+
+    /// 获取虚拟机 CPU 数量
+    pub fn get_cpu_count(&self) -> Result<u32> {
+        let client = self.ctx.client();
+        let value = client.get_machine_cpu_count(self.handle.as_str())?;
+        value.parse::<u32>().map_err(|_| {
+            VboxError::SoapRequestFailed(format!("无法解析 CPU 数量: {}", value))
+        })
+    }
+
+    /// 设置虚拟机 CPU 数量
+    ///
+    /// # 参数
+    /// - `cpu_count`: CPU 数量
+    ///
+    /// 注意：此方法需要虚拟机处于可变状态，需要使用会话锁定
+    pub fn set_cpu_count(&self, cpu_count: u32) -> Result<()> {
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 使用写锁锁定虚拟机
+        client.lock_machine(self.handle.as_str(), &session_handle, "Write")?;
+
+        // 设置 CPU 数量
+        let result = client.set_machine_cpu_count(self.handle.as_str(), cpu_count);
+
+        // 保存设置
+        let _ = client.save_settings(self.handle.as_str());
+
+        // 解锁
+        let _ = client.unlock_machine(&session_handle);
+
+        result
+    }
+
+    /// 获取虚拟机 VRAM 大小（MB）
+    pub fn get_vram_size(&self) -> Result<u32> {
+        let client = self.ctx.client();
+
+        // 先获取图形适配器
+        let adapter_handle = client.get_graphics_adapter(self.handle.as_str())?;
+
+        // 再获取 VRAM 大小
+        let value = client.graphics_adapter_get_vram(&adapter_handle)?;
+        value.parse::<u32>().map_err(|_| {
+            VboxError::SoapRequestFailed(format!("无法解析 VRAM 大小: {}", value))
+        })
+    }
+
+    /// 设置虚拟机 VRAM 大小（MB）
+    ///
+    /// # 参数
+    /// - `vram_size_mb`: VRAM 大小（MB）
+    pub fn set_vram_size(&self, vram_size_mb: u32) -> Result<()> {
+        let client = self.ctx.client();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+
+        // 使用写锁锁定虚拟机
+        client.lock_machine(self.handle.as_str(), &session_handle, "Write")?;
+
+        // 获取图形适配器
+        let adapter_handle = client.get_graphics_adapter(self.handle.as_str())?;
+
+        // 设置 VRAM 大小
+        let result = client.graphics_adapter_set_vram(&adapter_handle, vram_size_mb);
+
+        // 保存设置
+        let _ = client.save_settings(self.handle.as_str());
+
+        // 解锁
+        let _ = client.unlock_machine(&session_handle);
+
+        result
+    }
+
+    /// 注册虚拟机
+    ///
+    /// 将虚拟机注册到 VirtualBox
+    pub fn register(&self) -> Result<()> {
+        let client = self.ctx.client();
+        client.register_machine(self.ctx.api_handle().unwrap().as_str(), self.handle.as_str())?;
+        Ok(())
+    }
+
+    /// 注销虚拟机
+    ///
+    /// 从 VirtualBox 注销虚拟机（不删除文件）
+    pub fn unregister(&self) -> Result<()> {
+        let client = self.ctx.client();
+        client.unregister_machine(self.ctx.api_handle().unwrap().as_str(), self.handle.as_str())?;
+        Ok(())
+    }
+
+    /// 获取虚拟机信息字典
+    ///
+    /// # 返回
+    /// 包含虚拟机详细信息的 JSON 对象
+    pub fn get_info(&self) -> Result<serde_json::Value> {
+        let memory = self.get_memory_size().unwrap_or(0);
+        let cpu_count = self.get_cpu_count().unwrap_or(0);
+        let vram = self.get_vram_size().unwrap_or(0);
+
+        Ok(serde_json::json!({
+            "name": self.name,
+            "state": format!("{:?}", self.state),
+            "handle": self.handle.as_str(),
+            "memory_size_mb": memory,
+            "cpu_count": cpu_count,
+            "vram_size_mb": vram,
+        }))
+    }
 }
 
 impl BaseModel for Machine {
