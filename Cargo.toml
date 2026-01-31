@@ -65,3 +65,15 @@ path = "src/bin/test_lock_raw.rs"
 [[bin]]
 name = "test_console"
 path = "src/bin/test_console.rs"
+
+[[bin]]
+name = "test_session_state"
+path = "src/bin/test_session_state.rs"
+
+[[bin]]
+name = "test_session_get_state"
+path = "src/bin/test_session_get_state.rs"
+
+[[bin]]
+name = "test_lock_only"
+path = "src/bin/test_lock_only.rs"

@@ -410,13 +410,12 @@ impl SoapClient {
         session_handle: &str,
         mode: &str,
     ) -> String {
-        // 注意：根据 VirtualBox WSDL，第二个参数应该是 session
+        // 根据 WSDL，参数名是 environmentChanges，不需要 environment 参数
         format!(
             r#"<ns0:IMachine_launchVMProcess xmlns:ns0="{}">
                 <_this>{}</_this>
                 <session>{}</session>
                 <name>{}</name>
-                <environment></environment>
             </ns0:IMachine_launchVMProcess>"#,
             VBOX_NS,
             Self::escape_xml(machine_handle),
@@ -465,24 +464,18 @@ impl SoapClient {
         session_handle: &str,
         lock_type: &str,
     ) -> String {
-        // 将锁类型字符串转换为对应的枚举值
-        let lock_type_value = match lock_type {
-            "Shared" => "2",  // LockType_Shared
-            "Write" => "1",   // LockType_Write
-            _ => "2",         // 默认使用 Shared
-        };
-
-        // 尝试使用 _this 作为 session 参数名
+        // LockType 是字符串枚举：Shared, Write, VM, Null
+        // 直接使用字符串值
         format!(
             r#"<ns0:IMachine_lockMachine xmlns:ns0="{}">
                 <_this>{}</_this>
-                <_this xmlns="http://www.virtualbox.org/">{}</_this>
+                <session>{}</session>
                 <lockType>{}</lockType>
             </ns0:IMachine_lockMachine>"#,
             VBOX_NS,
             Self::escape_xml(machine_handle),
             Self::escape_xml(session_handle),
-            lock_type_value
+            Self::escape_xml(lock_type)
         )
     }
 
