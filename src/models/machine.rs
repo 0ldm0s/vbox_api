@@ -36,14 +36,10 @@ impl Machine {
         // 获取会话对象
         let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
 
-        // 锁定虚拟机（使用 Shared 锁）
-        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+        // 直接调用 launch_vm_process，它会自动锁定会话
+        let _progress = client.launch_vm_process(self.handle.as_str(), &session_handle)?;
 
-        // 启动虚拟机
-        client.launch_vm_process(self.handle.as_str(), &session_handle)?;
-
-        // 解锁
-        client.unlock_machine(&session_handle)?;
+        // launch_vm_process 后会话已移交给 VM 进程，不需要解锁
 
         Ok(())
     }
@@ -54,18 +50,26 @@ impl Machine {
 
         // 获取会话对象
         let session_handle = client.get_session_object(self.ctx.api_handle().unwrap().as_str())?;
+        println!("[DEBUG] 获取会话对象: {}", session_handle);
 
-        // 锁定虚拟机（使用 Write 锁）
-        client.lock_machine(self.handle.as_str(), &session_handle, "Write")?;
+        // 锁定虚拟机（对于运行的 VM，使用 Shared 锁）
+        println!("[DEBUG] 尝试锁定虚拟机（Shared）...");
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+        println!("[DEBUG] 虚拟机已锁定");
 
         // 获取 Console
+        println!("[DEBUG] 获取 Console...");
         let console_handle = client.get_console(&session_handle)?;
+        println!("[DEBUG] Console: {}", console_handle);
 
         // 关闭虚拟机
+        println!("[DEBUG] 关闭虚拟机...");
         client.power_down(&console_handle)?;
+        println!("[DEBUG] 虚拟机已关闭");
 
-        // 解锁
+        // 关闭后解锁
         client.unlock_machine(&session_handle)?;
+        println!("[DEBUG] 会话已解锁");
 
         Ok(())
     }

@@ -92,15 +92,17 @@ impl SoapClient {
     /// - `session_handle`: 会话句柄
     ///
     /// # 返回
-    /// 进程 ID
+    /// 进程句柄（不是数字 PID）
     pub fn launch_vm_process(
         &self,
         machine_handle: &str,
         session_handle: &str,
-    ) -> Result<u32> {
+    ) -> Result<String> {
         let body = Self::build_launch_vm_request(machine_handle, session_handle, "headless");
+        println!("[DEBUG] SOAP 请求:\n{}", body);
         let response = self.soap_request("IMachine_launchVMProcess", &body)?;
-        Self::extract_pid(&response)
+        println!("[DEBUG] SOAP 响应:\n{}", response);
+        Self::extract_handle(&response)
     }
 
     /// 停止虚拟机
@@ -338,7 +340,12 @@ impl SoapClient {
         let response_text = response.text()?;
 
         if !status.is_success() {
-            return Err(VboxError::SoapRequestFailed(status.to_string()));
+            println!("[DEBUG] HTTP 状态: {}", status);
+            println!("[DEBUG] 响应内容:\n{}", response_text);
+            // 尝试从响应中提取错误信息
+            let error_msg = Self::extract_error_message(&response_text)
+                .unwrap_or_else(|| format!("{} - {}", status, response_text));
+            return Err(VboxError::SoapRequestFailed(error_msg));
         }
 
         Ok(response_text)
@@ -402,6 +409,7 @@ impl SoapClient {
         session_handle: &str,
         mode: &str,
     ) -> String {
+        // 注意：根据 VirtualBox WSDL，第二个参数应该是 session
         format!(
             r#"<ns0:IMachine_launchVMProcess xmlns:ns0="{}">
                 <_this>{}</_this>
@@ -440,6 +448,7 @@ impl SoapClient {
 
     /// 构造获取会话对象请求
     fn build_get_session_object_request(vbox_handle: &str) -> String {
+        // 根据 VirtualBox WSDL，参数名是 refIVirtualBox
         format!(
             r#"<ns0:IWebsessionManager_getSessionObject xmlns:ns0="{}">
                 <refIVirtualBox>{}</refIVirtualBox>
@@ -455,6 +464,13 @@ impl SoapClient {
         session_handle: &str,
         lock_type: &str,
     ) -> String {
+        // 将锁类型字符串转换为对应的枚举值
+        let lock_type_value = match lock_type {
+            "Shared" => "2",  // LockType_Shared
+            "Write" => "1",   // LockType_Write
+            _ => "2",         // 默认使用 Shared
+        };
+
         format!(
             r#"<ns0:IMachine_lockMachine xmlns:ns0="{}">
                 <_this>{}</_this>
@@ -464,7 +480,7 @@ impl SoapClient {
             VBOX_NS,
             Self::escape_xml(machine_handle),
             Self::escape_xml(session_handle),
-            Self::escape_xml(lock_type)
+            lock_type_value
         )
     }
 
@@ -708,18 +724,29 @@ impl SoapClient {
         // 如果没有找到任何 returnval，返回空数组而不是错误
         Ok(handles)
     }
-
-    /// 从 SOAP 响应中提取字符串值
     fn extract_string_value(response: &str) -> Result<String> {
         Self::extract_handle(response)
     }
 
-    /// 从 SOAP 响应中提取进程 ID
-    fn extract_pid(response: &str) -> Result<u32> {
-        let handle = Self::extract_handle(response)?;
-        handle
-            .parse()
-            .map_err(|_| VboxError::SoapRequestFailed("无效的进程 ID".to_string()))
+    /// 从 SOAP 错误响应中提取错误信息
+    fn extract_error_message(response: &str) -> Option<String> {
+        // 尝试提取 faultstring
+        if let Some(start) = response.find("<faultstring>") {
+            if let Some(end) = response.find("</faultstring>") {
+                let msg = &response[start + 13..end];
+                return Some(msg.trim().to_string());
+            }
+        }
+
+        // 尝试提取描述信息
+        if let Some(start) = response.find("<description>") {
+            if let Some(end) = response.find("</description>") {
+                let msg = &response[start + 13..end];
+                return Some(msg.trim().to_string());
+            }
+        }
+
+        None
     }
 
     /// XML 转义

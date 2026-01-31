@@ -37,3 +37,19 @@ path = "src/main.rs"
 [[bin]]
 name = "test_api"
 path = "src/bin/test_api.rs"
+
+[[bin]]
+name = "test_vm_control"
+path = "src/bin/test_vm_control.rs"
+
+[[bin]]
+name = "test_minimal"
+path = "src/bin/test_minimal.rs"
+
+[[bin]]
+name = "test_direct"
+path = "src/bin/test_direct.rs"
+
+[[bin]]
+name = "test_no_session"
+path = "src/bin/test_no_session.rs"
