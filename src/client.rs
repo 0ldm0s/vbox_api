@@ -141,6 +141,7 @@ impl SoapClient {
         lock_type: &str,
     ) -> Result<()> {
         let body = Self::build_lock_machine_request(machine_handle, session_handle, lock_type);
+        println!("[DEBUG] 锁定请求:\n{}", body);
         self.soap_request("IMachine_lockMachine", &body)?;
         Ok(())
     }
@@ -448,10 +449,10 @@ impl SoapClient {
 
     /// 构造获取会话对象请求
     fn build_get_session_object_request(vbox_handle: &str) -> String {
-        // 根据 VirtualBox WSDL，参数名是 refIVirtualBox
+        // 恢复使用 refIVirtualBox，但尝试添加命名空间到参数
         format!(
             r#"<ns0:IWebsessionManager_getSessionObject xmlns:ns0="{}">
-                <refIVirtualBox>{}</refIVirtualBox>
+                <refIVirtualBox xmlns="http://www.virtualbox.org/">{}</refIVirtualBox>
             </ns0:IWebsessionManager_getSessionObject>"#,
             VBOX_NS,
             Self::escape_xml(vbox_handle)
@@ -471,10 +472,11 @@ impl SoapClient {
             _ => "2",         // 默认使用 Shared
         };
 
+        // 尝试使用 _this 作为 session 参数名
         format!(
             r#"<ns0:IMachine_lockMachine xmlns:ns0="{}">
                 <_this>{}</_this>
-                <session>{}</session>
+                <_this xmlns="http://www.virtualbox.org/">{}</_this>
                 <lockType>{}</lockType>
             </ns0:IMachine_lockMachine>"#,
             VBOX_NS,

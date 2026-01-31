@@ -53,3 +53,15 @@ path = "src/bin/test_direct.rs"
 [[bin]]
 name = "test_no_session"
 path = "src/bin/test_no_session.rs"
+
+[[bin]]
+name = "test_fresh_session"
+path = "src/bin/test_fresh_session.rs"
+
+[[bin]]
+name = "test_lock_raw"
+path = "src/bin/test_lock_raw.rs"
+
+[[bin]]
+name = "test_console"
+path = "src/bin/test_console.rs"
