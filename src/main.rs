@@ -15,6 +15,7 @@ fn print_usage() {
     println!("  vbox_api_test stop <name/id>    - 停止虚拟机");
     println!("  vbox_api_test mount <name/id>   - 挂载 Guest Additions ISO");
     println!("  vbox_api_test mount-iso <name/id> <iso路径> - 挂载指定的 ISO 文件");
+    println!("  vbox_api_test screenshot <name/id> [输出文件.png] - 截取虚拟机屏幕");
     println!();
     println!("环境变量:");
     println!("  VBOX_HOST      - VirtualBox WebService 主机 (默认: localhost)");
@@ -101,6 +102,32 @@ fn run_command(
             let machine = vbox.find_machine(&args[2])?;
             machine.mount_iso(&args[3])?;
             println!("ISO 挂载完成");
+        }
+        "screenshot" => {
+            if args.len() < 3 {
+                return Err(VboxError::InvalidInput("请指定虚拟机名称或 ID".into()));
+            }
+            let machine = vbox.find_machine(&args[2])?;
+
+            // 确定输出文件名
+            let output_file = if args.len() >= 4 {
+                args[3].clone()
+            } else {
+                format!("screenshot_{}.png", args[2])
+            };
+
+            println!("正在截取屏幕...");
+            let base64_data = machine.screenshot("PNG")?;
+
+            // 解码 base64 并保存为文件
+            use base64::Engine;
+            let image_bytes = base64::engine::general_purpose::STANDARD.decode(&base64_data)
+                .map_err(|e| VboxError::SoapRequestFailed(format!("Base64 解码失败: {}", e)))?;
+
+            std::fs::write(&output_file, &image_bytes)
+                .map_err(|e| VboxError::Io(e))?;
+
+            println!("截图已保存到: {}", output_file);
         }
         _ => {
             print_usage();

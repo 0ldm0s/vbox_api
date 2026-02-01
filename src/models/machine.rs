@@ -159,6 +159,110 @@ impl Machine {
         Ok(())
     }
 
+    /// 截取屏幕截图
+    ///
+    /// # 参数
+    /// - `format`: 图片格式 ("PNG", "JPEG", "BGR", "BGRA", "RGBA")，默认 "PNG"
+    ///
+    /// # 返回
+    /// Base64 编码的图片数据
+    ///
+    /// # 说明
+    /// 此方法需要虚拟机处于运行状态，会自动使用 Shared 锁获取 Console
+    pub fn screenshot(&self, format: &str) -> Result<String> {
+        let client = self.ctx.client();
+        let vbox_handle = self.ctx.api_handle().unwrap().as_str();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(vbox_handle)?;
+
+        // 锁定虚拟机（使用 Shared 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+
+        // 获取 Console
+        let console_handle = client.get_console(&session_handle)?;
+
+        // 获取 Display
+        let display_handle = client.get_display(&console_handle)?;
+
+        // 截图
+        let result = client.take_screenshot(&display_handle, 0, format);
+
+        // 解锁
+        let _ = client.unlock_machine(&session_handle);
+
+        result
+    }
+
+    /// 截取屏幕截图（指定尺寸）
+    ///
+    /// # 参数
+    /// - `width`: 图片宽度
+    /// - `height`: 图片高度
+    /// - `format`: 图片格式 ("PNG", "JPEG", "BGR", "BGRA", "RGBA")，默认 "PNG"
+    ///
+    /// # 返回
+    /// Base64 编码的图片数据
+    ///
+    /// # 说明
+    /// 此方法需要虚拟机处于运行状态，会自动使用 Shared 锁获取 Console
+    pub fn screenshot_scaled(&self, width: u32, height: u32, format: &str) -> Result<String> {
+        let client = self.ctx.client();
+        let vbox_handle = self.ctx.api_handle().unwrap().as_str();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(vbox_handle)?;
+
+        // 锁定虚拟机（使用 Shared 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+
+        // 获取 Console
+        let console_handle = client.get_console(&session_handle)?;
+
+        // 获取 Display
+        let display_handle = client.get_display(&console_handle)?;
+
+        // 截图
+        let result = client.take_screenshot_scaled(&display_handle, 0, width, height, format);
+
+        // 解锁
+        let _ = client.unlock_machine(&session_handle);
+
+        result
+    }
+
+    /// 获取屏幕分辨率
+    ///
+    /// # 返回
+    /// (width, height, bitsPerPixel)
+    ///
+    /// # 说明
+    /// 此方法需要虚拟机处于运行状态
+    pub fn screen_resolution(&self) -> Result<(u32, u32, u32)> {
+        let client = self.ctx.client();
+        let vbox_handle = self.ctx.api_handle().unwrap().as_str();
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(vbox_handle)?;
+
+        // 锁定虚拟机（使用 Shared 锁）
+        client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
+
+        // 获取 Console
+        let console_handle = client.get_console(&session_handle)?;
+
+        // 获取 Display
+        let display_handle = client.get_display(&console_handle)?;
+
+        // 获取分辨率
+        let result = client.get_screen_resolution(&display_handle, 0);
+
+        // 解锁
+        let _ = client.unlock_machine(&session_handle);
+
+        result
+    }
+
     /// 创建快照
     ///
     /// # 参数

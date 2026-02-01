@@ -184,6 +184,87 @@ impl SoapClient {
         Self::extract_handle(&response)
     }
 
+    /// 获取 Console 的 Display 对象
+    ///
+    /// # 参数
+    /// - `console_handle`: Console 对象句柄
+    ///
+    /// # 返回
+    /// Display 对象句柄
+    pub fn get_display(&self, console_handle: &str) -> Result<String> {
+        let body = Self::build_get_display_request(console_handle);
+        let response = self.soap_request("IConsole_getDisplay", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 获取屏幕分辨率
+    ///
+    /// # 参数
+    /// - `display_handle`: Display 对象句柄
+    /// - `screen_id`: 屏幕 ID（通常为 0）
+    ///
+    /// # 返回
+    /// (width, height, bitsPerPixel)
+    pub fn get_screen_resolution(&self, display_handle: &str, screen_id: u32) -> Result<(u32, u32, u32)> {
+        let body = Self::build_get_screen_resolution_request(display_handle, screen_id);
+        let response = self.soap_request("IDisplay_getScreenResolution", &body)?;
+
+        // 解析响应：width, height, bitsPerPixel
+        let width = Self::extract_xml_field(&response, "width")
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
+        let height = Self::extract_xml_field(&response, "height")
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
+        let bpp = Self::extract_xml_field(&response, "bitsPerPixel")
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
+
+        Ok((width, height, bpp))
+    }
+
+    /// 截取屏幕截图
+    ///
+    /// # 参数
+    /// - `display_handle`: Display 对象句柄
+    /// - `screen_id`: 屏幕 ID（通常为 0）
+    /// - `bitmap_format`: 位图格式 ("PNG", "JPEG", "BGR", "BGRA", "RGBA")
+    ///
+    /// # 返回
+    /// Base64 编码的图片数据
+    pub fn take_screenshot(&self, display_handle: &str, screen_id: u32, bitmap_format: &str) -> Result<String> {
+        // 先获取屏幕分辨率
+        let (width, height, _) = self.get_screen_resolution(display_handle, screen_id)?;
+
+        let body = Self::build_take_screenshot_request(display_handle, screen_id, width, height, bitmap_format);
+        let response = self.soap_request("IDisplay_takeScreenShotToArray", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 截取屏幕截图（指定尺寸）
+    ///
+    /// # 参数
+    /// - `display_handle`: Display 对象句柄
+    /// - `screen_id`: 屏幕 ID（通常为 0）
+    /// - `width`: 图片宽度
+    /// - `height`: 图片高度
+    /// - `bitmap_format`: 位图格式 ("PNG", "JPEG", "BGR", "BGRA", "RGBA")
+    ///
+    /// # 返回
+    /// Base64 编码的图片数据
+    pub fn take_screenshot_scaled(
+        &self,
+        display_handle: &str,
+        screen_id: u32,
+        width: u32,
+        height: u32,
+        bitmap_format: &str,
+    ) -> Result<String> {
+        let body = Self::build_take_screenshot_request(display_handle, screen_id, width, height, bitmap_format);
+        let response = self.soap_request("IDisplay_takeScreenShotToArray", &body)?;
+        Self::extract_handle(&response)
+    }
+
     /// 获取虚拟机名称
     ///
     /// # 参数
@@ -811,6 +892,55 @@ impl SoapClient {
         )
     }
 
+    /// 构造获取 Display 对象请求
+    fn build_get_display_request(console_handle: &str) -> String {
+        format!(
+            r#"<ns0:IConsole_getDisplay xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IConsole_getDisplay>"#,
+            VBOX_NS,
+            Self::escape_xml(console_handle)
+        )
+    }
+
+    /// 构造获取屏幕分辨率请求
+    fn build_get_screen_resolution_request(display_handle: &str, screen_id: u32) -> String {
+        format!(
+            r#"<ns0:IDisplay_getScreenResolution xmlns:ns0="{}">
+                <_this>{}</_this>
+                <screenId>{}</screenId>
+            </ns0:IDisplay_getScreenResolution>"#,
+            VBOX_NS,
+            Self::escape_xml(display_handle),
+            screen_id
+        )
+    }
+
+    /// 构造截图请求
+    fn build_take_screenshot_request(
+        display_handle: &str,
+        screen_id: u32,
+        width: u32,
+        height: u32,
+        bitmap_format: &str,
+    ) -> String {
+        format!(
+            r#"<ns0:IDisplay_takeScreenShotToArray xmlns:ns0="{}">
+                <_this>{}</_this>
+                <screenId>{}</screenId>
+                <width>{}</width>
+                <height>{}</height>
+                <bitmapFormat>{}</bitmapFormat>
+            </ns0:IDisplay_takeScreenShotToArray>"#,
+            VBOX_NS,
+            Self::escape_xml(display_handle),
+            screen_id,
+            width,
+            height,
+            bitmap_format
+        )
+    }
+
     /// 构造获取会话对象请求
     fn build_get_session_object_request(vbox_handle: &str) -> String {
         // 恢复使用 refIVirtualBox，但尝试添加命名空间到参数
@@ -1339,7 +1469,10 @@ impl SoapClient {
                 let handle = &response[start + 11..end];
                 let trimmed = handle.trim();
                 if !trimmed.is_empty() {
-                    return Ok(trimmed.to_string());
+                    // 解码 XML 实体（如 &#xD; &#xA;）
+                    let decoded = Self::decode_xml_entities(trimmed);
+                    // 移除所有空白字符（base64 数据不应该包含换行等）
+                    return Ok(decoded.chars().filter(|c| !c.is_whitespace()).collect());
                 }
             }
         }
@@ -1513,6 +1646,69 @@ impl SoapClient {
             .replace('>', "&gt;")
             .replace('"', "&quot;")
             .replace('\'', "&apos;")
+    }
+
+    /// 解码 XML 实体
+    ///
+    /// 处理 &#xD; (回车)、&#xA; (换行) 等 XML 数值实体
+    fn decode_xml_entities(s: &str) -> String {
+        let mut result = String::with_capacity(s.len());
+        let mut chars = s.chars().peekable();
+
+        while let Some(c) = chars.next() {
+            if c == '&' {
+                // 尝试解析数值实体 &#123; 或 &#x1A;
+                if chars.next() == Some('#') {
+                    let mut is_hex = false;
+                    let mut value = 0u32;
+
+                    if chars.peek() == Some(&'x') || chars.peek() == Some(&'X') {
+                        // 十六进制 &#xHH;
+                        chars.next();
+                        is_hex = true;
+                        while let Some(&ch) = chars.peek() {
+                            if ch.is_ascii_hexdigit() {
+                                chars.next();
+                                value = value * 16 + ch.to_digit(16).unwrap_or(0);
+                            } else if ch == ';' {
+                                chars.next();
+                                break;
+                            } else {
+                                break;
+                            }
+                        }
+                    } else {
+                        // 十进制 &#DD;
+                        while let Some(&ch) = chars.peek() {
+                            if ch.is_ascii_digit() {
+                                chars.next();
+                                value = value * 10 + ch.to_digit(10).unwrap_or(0);
+                            } else if ch == ';' {
+                                chars.next();
+                                break;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+
+                    // 将码位转换为字符
+                    if let Some(ch) = char::from_u32(value) {
+                        result.push(ch);
+                    }
+                } else {
+                    // 不是数值实体，保持原样
+                    result.push(c);
+                    if let Some(next) = chars.next() {
+                        result.push(next);
+                    }
+                }
+            } else {
+                result.push(c);
+            }
+        }
+
+        result
     }
 }
 
