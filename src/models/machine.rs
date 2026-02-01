@@ -382,6 +382,120 @@ impl Machine {
             "vram_size_mb": vram,
         }))
     }
+
+    /// 挂载 Guest Additions ISO 到虚拟机光驱
+    ///
+    /// # 参数
+    /// - `controller_name`: 存储控制器名称（如 "IDE Controller", "SATA"）
+    /// - `port`: 端口号（通常 IDE 的主设备是 0，SATA 的第一个设备是 0）
+    /// - `device`: 设备号（通常 0 代表主设备，1 代表从设备）
+    ///
+    /// # 示例
+    /// ```no_run
+    /// # use vbox_api::Machine;
+    /// # fn test(machine: &Machine) -> vbox_api::Result<()> {
+    /// // 挂载到 IDE 控制器的第一个光驱（端口 0，设备 0）
+    /// machine.mount_guest_additions("IDE Controller", 0, 0)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn mount_guest_additions(&self, controller_name: &str, port: u32, device: u32) -> Result<()> {
+        let client = self.ctx.client();
+        let vbox_handle = self.ctx.api_handle().unwrap().as_str();
+
+        // 获取 Guest Additions ISO 路径
+        let iso_path = client.get_guest_additions_iso_path(vbox_handle)?;
+        println!("Guest Additions ISO 路径: {}", iso_path);
+
+        // 打开介质
+        let medium_handle = client.open_medium(vbox_handle, &iso_path, "DVD")?;
+        println!("介质句柄: {}", medium_handle);
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(vbox_handle)?;
+
+        // 使用写锁锁定虚拟机
+        client.lock_machine(self.handle.as_str(), &session_handle, "Write")?;
+
+        // 附加介质
+        let result = client.attach_device(self.handle.as_str(), controller_name, port, device, &medium_handle);
+
+        // 保存设置
+        let _ = client.save_settings(self.handle.as_str());
+
+        // 解锁
+        let _ = client.unlock_machine(&session_handle);
+
+        result
+    }
+
+    /// 挂载 Guest Additions ISO 到虚拟机的默认光驱位置
+    ///
+    /// 这是一个便捷方法，尝试自动找到合适的光驱位置
+    ///
+    /// # 示例
+    /// ```no_run
+    /// # use vbox_api::Machine;
+    /// # fn test(machine: &Machine) -> vbox_api::Result<()> {
+    /// machine.mount_guest_additions_auto()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn mount_guest_additions_auto(&self) -> Result<()> {
+        let client = self.ctx.client();
+        let vbox_handle = self.ctx.api_handle().unwrap().as_str();
+
+        // 获取 Guest Additions ISO 路径
+        let iso_path = client.get_guest_additions_iso_path(vbox_handle)?;
+        println!("Guest Additions ISO 路径: {}", iso_path);
+
+        // 打开介质
+        let medium_handle = client.open_medium(vbox_handle, &iso_path, "DVD")?;
+        println!("介质句柄: {}", medium_handle);
+
+        // 获取会话对象
+        let session_handle = client.get_session_object(vbox_handle)?;
+
+        // 使用写锁锁定虚拟机
+        client.lock_machine(self.handle.as_str(), &session_handle, "Write")?;
+
+        // 尝试不同的存储控制器和端口
+        let controllers = vec!["IDE", "IDE Controller", "SATA"];
+        let mut attached = false;
+
+        for controller in &controllers {
+            // 尝试端口 0 和 1，设备 0
+            for port in 0..2u32 {
+                match client.attach_device(self.handle.as_str(), controller, port, 0, &medium_handle) {
+                    Ok(_) => {
+                        println!("成功挂载到 {} 端口 {}", controller, port);
+                        attached = true;
+                        break;
+                    }
+                    Err(_) => continue,
+                }
+            }
+            if attached {
+                break;
+            }
+        }
+
+        if attached {
+            // 保存设置
+            let _ = client.save_settings(self.handle.as_str());
+        }
+
+        // 解锁
+        let _ = client.unlock_machine(&session_handle);
+
+        if attached {
+            Ok(())
+        } else {
+            Err(VboxError::SoapRequestFailed(
+                "无法找到合适的光驱位置挂载 Guest Additions ISO".to_string(),
+            ))
+        }
+    }
 }
 
 impl BaseModel for Machine {

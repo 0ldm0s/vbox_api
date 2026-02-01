@@ -442,6 +442,77 @@ impl SoapClient {
         Ok(())
     }
 
+    /// 获取 Guest Additions ISO 路径
+    ///
+    /// # 参数
+    /// - `vbox_handle`: VirtualBox 对象句柄
+    pub fn get_guest_additions_iso_path(&self, vbox_handle: &str) -> Result<String> {
+        // 获取系统属性
+        let body = Self::build_get_system_properties_request(vbox_handle);
+        let response = self.soap_request("IVirtualBox_getSystemProperties", &body)?;
+        let props_handle = Self::extract_handle(&response)?;
+
+        // 获取 Guest Additions ISO 路径
+        let iso_body = Self::build_get_guest_additions_iso_path_request(&props_handle);
+        let iso_response = self.soap_request("ISystemProperties_getDefaultAdditionsISO", &iso_body)?;
+        Self::extract_string_value(&iso_response)
+    }
+
+    /// 打开介质
+    ///
+    /// # 参数
+    /// - `vbox_handle`: VirtualBox 对象句柄
+    /// - `location`: 介质路径
+    /// - `medium_type`: 介质类型 ("DVD", "HardDisk", "Floppy")
+    pub fn open_medium(&self, vbox_handle: &str, location: &str, medium_type: &str) -> Result<String> {
+        let body = Self::build_open_medium_request(vbox_handle, location, medium_type);
+        let response = self.soap_request("IVirtualBox_openMedium", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 附加介质到虚拟机
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `controller_name`: 存储控制器名称
+    /// - `port`: 端口号
+    /// - `device`: 设备号
+    /// - `medium_handle`: 介质句柄
+    pub fn attach_device(
+        &self,
+        machine_handle: &str,
+        controller_name: &str,
+        port: u32,
+        device: u32,
+        medium_handle: &str,
+    ) -> Result<()> {
+        let body = Self::build_attach_device_request(machine_handle, controller_name, port, device, medium_handle);
+        self.soap_request("IMachine_attachDevice", &body)?;
+        Ok(())
+    }
+
+    /// 获取存储控制器（按名称）
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `name`: 控制器名称
+    pub fn get_storage_controller_by_name(&self, machine_handle: &str, name: &str) -> Result<String> {
+        let body = Self::build_get_storage_controller_by_name_request(machine_handle, name);
+        let response = self.soap_request("IMachine_getStorageControllerByName", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 获取存储控制器（按索引）
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `index`: 控制器索引
+    pub fn get_storage_controller_by_index(&self, machine_handle: &str, index: u32) -> Result<String> {
+        let body = Self::build_get_storage_controller_by_index_request(machine_handle, index);
+        let response = self.soap_request("IMachine_getStorageControllerByIndex", &body)?;
+        Self::extract_handle(&response)
+    }
+
     /// 保存虚拟机设置
     ///
     /// # 参数
@@ -1068,6 +1139,97 @@ impl SoapClient {
             </ns0:IMachine_unregister>"#,
             VBOX_NS,
             Self::escape_xml(machine_handle)
+        )
+    }
+
+    /// 构造获取系统属性请求
+    fn build_get_system_properties_request(vbox_handle: &str) -> String {
+        format!(
+            r#"<ns0:IVirtualBox_getSystemProperties xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IVirtualBox_getSystemProperties>"#,
+            VBOX_NS,
+            Self::escape_xml(vbox_handle)
+        )
+    }
+
+    /// 构造获取 Guest Additions ISO 路径请求
+    fn build_get_guest_additions_iso_path_request(props_handle: &str) -> String {
+        format!(
+            r#"<ns0:ISystemProperties_getDefaultAdditionsISO xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:ISystemProperties_getDefaultAdditionsISO>"#,
+            VBOX_NS,
+            Self::escape_xml(props_handle)
+        )
+    }
+
+    /// 构造获取存储控制器请求（按名称）
+    fn build_get_storage_controller_by_name_request(machine_handle: &str, name: &str) -> String {
+        format!(
+            r#"<ns0:IMachine_getStorageControllerByName xmlns:ns0="{}">
+                <_this>{}</_this>
+                <name>{}</name>
+            </ns0:IMachine_getStorageControllerByName>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(name)
+        )
+    }
+
+    /// 构造获取存储控制器请求（按索引）
+    fn build_get_storage_controller_by_index_request(machine_handle: &str, index: u32) -> String {
+        format!(
+            r#"<ns0:IMachine_getStorageControllerByIndex xmlns:ns0="{}">
+                <_this>{}</_this>
+                <index>{}</index>
+            </ns0:IMachine_getStorageControllerByIndex>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            index
+        )
+    }
+
+    /// 构造打开介质请求
+    fn build_open_medium_request(vbox_handle: &str, location: &str, medium_type: &str) -> String {
+        format!(
+            r#"<ns0:IVirtualBox_openMedium xmlns:ns0="{}">
+                <_this>{}</_this>
+                <location>{}</location>
+                <type>{}</type>
+                <accessMode>ReadOnly</accessMode>
+                <forceNewUuid>false</forceNewUuid>
+            </ns0:IVirtualBox_openMedium>"#,
+            VBOX_NS,
+            Self::escape_xml(vbox_handle),
+            Self::escape_xml(location),
+            Self::escape_xml(medium_type)
+        )
+    }
+
+    /// 构造附加介质请求
+    fn build_attach_device_request(
+        machine_handle: &str,
+        controller_name: &str,
+        port: u32,
+        device: u32,
+        medium_handle: &str,
+    ) -> String {
+        format!(
+            r#"<ns0:IMachine_attachDevice xmlns:ns0="{}">
+                <_this>{}</_this>
+                <name>{}</name>
+                <port>{}</port>
+                <device>{}</device>
+                <type xmlns="http://www.virtualbox.org/">DVD</type>
+                <medium>{}</medium>
+            </ns0:IMachine_attachDevice>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(controller_name),
+            port,
+            device,
+            Self::escape_xml(medium_handle)
         )
     }
 
