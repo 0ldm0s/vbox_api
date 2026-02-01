@@ -44,6 +44,95 @@ impl Machine {
         Ok(())
     }
 
+    /// 强制解锁虚拟机会话
+    ///
+    /// # 说明
+    /// 此方法使用 VBoxManage 命令行工具强制清除虚拟机的会话锁定。
+    /// 用于处理会话状态异常（Locked 但虚拟机未运行）的情况。
+    ///
+    /// # 注意
+    /// 此方法会调用外部命令，需要在系统中安装 VirtualBox 并配置好路径。
+    pub fn force_unlock_session(&self) -> Result<()> {
+        self.force_unlock_session_with_path(None)
+    }
+
+    /// 强制解锁虚拟机会话（指定 VBoxManage 路径）
+    ///
+    /// # 参数
+    /// - `vboxmanage_path`: VBoxManage 可执行文件的路径，如果为 None 则自动检测
+    ///
+    /// # 说明
+    /// 此方法使用 VBoxManage 命令行工具强制清除虚拟机的会话锁定。
+    pub fn force_unlock_session_with_path(&self, vboxmanage_path: Option<&str>) -> Result<()> {
+        let vboxmanage = if let Some(path) = vboxmanage_path {
+            path.to_string()
+        } else {
+            // 自动检测 VBoxManage 路径
+            Self::find_vboxmanage()?
+        };
+
+        println!("使用 VBoxManage: {}", vboxmanage);
+
+        // 获取虚拟机名称
+        let vm_name = self.name();
+
+        // 构造命令：VBoxManage controlvm <vmname> poweroff
+        // 这会尝试关闭虚拟机，如果虚拟机未运行则会清除锁定状态
+        let output = std::process::Command::new(&vboxmanage)
+            .args(["controlvm", vm_name, "poweroff", "--force"])
+            .output();
+
+        match output {
+            Ok(result) => {
+                let stdout = String::from_utf8_lossy(&result.stdout);
+                let stderr = String::from_utf8_lossy(&result.stderr);
+                println!("VBoxManage 输出: {}", stdout);
+                if !stderr.is_empty() {
+                    println!("VBoxManage 错误: {}", stderr);
+                }
+                Ok(())
+            }
+            Err(e) => {
+                Err(VboxError::Io(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("无法执行 VBoxManage: {}", e)
+                )))
+            }
+        }
+    }
+
+    /// 查找 VBoxManage 可执行文件
+    fn find_vboxmanage() -> Result<String> {
+        // 常见的 VBoxManage 路径
+        let possible_paths = vec![
+            // Windows
+            "C:\\VirtualBox\\VBoxManage.exe",
+            "C:\\Program Files\\Oracle\\VirtualBox\\VBoxManage.exe",
+            "C:\\Program Files (x86)\\Oracle\\VirtualBox\\VBoxManage.exe",
+            // Linux/macOS
+            "vboxmanage",
+            "/usr/bin/vboxmanage",
+            "/usr/local/bin/vboxmanage",
+            "/usr/local/bin/VBoxManage",
+        ];
+
+        for path in possible_paths {
+            // 检查是否可直接执行
+            if let Ok(result) = std::process::Command::new(path)
+                .arg("--version")
+                .output()
+            {
+                if result.status.success() {
+                    return Ok(path.to_string());
+                }
+            }
+        }
+
+        Err(VboxError::SoapRequestFailed(
+            "无法找到 VBoxManage，请手动指定路径或确保 VirtualBox 已正确安装".to_string()
+        ))
+    }
+
     /// 停止虚拟机
     pub fn stop(&self) -> Result<()> {
         let client = self.ctx.client();

@@ -13,6 +13,7 @@ fn print_usage() {
     println!("  vbox_api_test info <name/id>    - 显示虚拟机信息");
     println!("  vbox_api_test start <name/id>   - 启动虚拟机");
     println!("  vbox_api_test stop <name/id>    - 停止虚拟机");
+    println!("  vbox_api_test unlock <name/id>  - 强制解锁虚拟机会话");
     println!("  vbox_api_test mount <name/id>   - 挂载 Guest Additions ISO");
     println!("  vbox_api_test mount-iso <name/id> <iso路径> - 挂载指定的 ISO 文件");
     println!("  vbox_api_test screenshot <name/id> [输出文件.png] - 截取虚拟机屏幕");
@@ -86,6 +87,15 @@ fn run_command(
             let machine = vbox.find_machine(&args[2])?;
             machine.stop()?;
             println!("虚拟机已停止");
+        }
+        "unlock" => {
+            if args.len() < 3 {
+                return Err(VboxError::InvalidInput("请指定虚拟机名称或 ID".into()));
+            }
+            let machine = vbox.find_machine(&args[2])?;
+            println!("正在强制解锁虚拟机...");
+            machine.force_unlock_session()?;
+            println!("解锁完成");
         }
         "mount" => {
             if args.len() < 3 {
