@@ -2,6 +2,12 @@
 
 VirtualBox SOAP API 的 Rust 语言包装库。
 
+## 文档
+
+- [快速入门](docs/quick-start.md)
+- [API 参考](docs/api-guide.md)
+- [功能教程](docs/tutorials.md)
+
 ## 功能
 
 ### 已实现功能
@@ -40,6 +46,16 @@ VirtualBox SOAP API 的 Rust 语言包装库。
 - ✅ 注销虚拟机
 - ✅ 删除虚拟机
 - ✅ 克隆虚拟机
+
+#### 存储管理
+- ✅ 挂载 Guest Additions ISO
+- ✅ 挂载任意 ISO 文件
+
+#### 屏幕功能
+- ✅ 虚拟机截图
+
+#### 会话管理
+- ✅ 强制解锁虚拟机会话
 
 ## 使用示例
 
