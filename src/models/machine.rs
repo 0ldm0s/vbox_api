@@ -423,12 +423,17 @@ impl Machine {
 
         // 根据虚拟机状态选择处理方式
         match self.state {
-            MachineState::PoweredOff => {
+            MachineState::PoweredOff | MachineState::Aborted => {
                 // 关闭状态：使用 VM 锁进行配置修改
                 println!("虚拟机已关闭，使用 VM 锁进行配置修改...");
                 let session_handle = client.get_session_object(vbox_handle)?;
                 client.lock_machine(self.handle.as_str(), &session_handle, "VM")?;
-                let result = client.attach_device(self.handle.as_str(), controller_name, port, device, &medium_handle);
+
+                // 获取会话中的可变虚拟机句柄（关键！）
+                let mutable_vm = client.get_session_machine(&session_handle)?;
+                println!("可变虚拟机句柄: {}", mutable_vm);
+
+                let result = client.attach_device(&mutable_vm, controller_name, port, device, &medium_handle);
                 client.unlock_machine(&session_handle)?;
                 result
             }
@@ -437,7 +442,12 @@ impl Machine {
                 println!("虚拟机运行中，使用 Shared 锁挂载...");
                 let session_handle = client.get_session_object(vbox_handle)?;
                 client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
-                let result = client.attach_device(self.handle.as_str(), controller_name, port, device, &medium_handle)?;
+
+                // 获取会话中的可变虚拟机句柄
+                let mutable_vm = client.get_session_machine(&session_handle)?;
+                println!("可变虚拟机句柄: {}", mutable_vm);
+
+                let result = client.attach_device(&mutable_vm, controller_name, port, device, &medium_handle)?;
                 client.unlock_machine(&session_handle)?;
                 Ok(result)
             }
@@ -466,23 +476,29 @@ impl Machine {
 
         // 根据虚拟机状态选择处理方式
         match self.state {
-            MachineState::PoweredOff => {
+            MachineState::PoweredOff | MachineState::Aborted => {
                 // 关闭状态：使用 VM 锁进行配置修改
-                println!("虚拟机已关闭，使用 VM 锁进行配置修改...");
+                println!("虚拟机已关闭/异常，使用 VM 锁进行配置修改...");
                 let session_handle = client.get_session_object(vbox_handle)?;
                 client.lock_machine(self.handle.as_str(), &session_handle, "VM")?;
+
+                // 获取可变虚拟机句柄（关键！）
+                let mutable_vm = client.get_session_machine(&session_handle)?;
+                println!("可变虚拟机句柄: {}", mutable_vm);
 
                 let locations = vec![("IDE Controller", 0, 0), ("IDE Controller", 0, 1), ("SATA", 1, 0)];
                 let mut attached = false;
 
                 for (controller, port, device) in &locations {
-                    match client.attach_device(self.handle.as_str(), controller, *port, *device, &medium_handle) {
+                    match client.attach_device(&mutable_vm, controller, *port, *device, &medium_handle) {
                         Ok(_) => {
                             println!("成功挂载到 {} 端口 {} 设备 {}", controller, port, device);
                             attached = true;
                             break;
                         }
-                        Err(_) => continue,
+                        Err(e) => {
+                            println!("尝试 {} 失败: {}", controller, e);
+                        }
                     }
                 }
 
@@ -491,10 +507,7 @@ impl Machine {
                 if attached {
                     Ok(())
                 } else {
-                    // 即使 attachDevice 失败，检查是否已经挂载了正确的 ISO
-                    println!("attachDevice 失败，检查是否已挂载...");
-                    // 简单处理：如果介质打开成功，就认为操作成功
-                    Ok(())
+                    Err(VboxError::SoapRequestFailed("无法找到合适的光驱位置".to_string()))
                 }
             }
             MachineState::Running => {
@@ -503,17 +516,22 @@ impl Machine {
                 let session_handle = client.get_session_object(vbox_handle)?;
                 client.lock_machine(self.handle.as_str(), &session_handle, "Shared")?;
 
+                // 获取可变虚拟机句柄
+                let mutable_vm = client.get_session_machine(&session_handle)?;
+
                 let locations = vec![("IDE Controller", 0, 0), ("IDE Controller", 0, 1), ("SATA", 1, 0)];
                 let mut attached = false;
 
                 for (controller, port, device) in &locations {
-                    match client.attach_device(self.handle.as_str(), controller, *port, *device, &medium_handle) {
+                    match client.attach_device(&mutable_vm, controller, *port, *device, &medium_handle) {
                         Ok(_) => {
                             println!("成功挂载到 {} 端口 {} 设备 {}", controller, port, device);
                             attached = true;
                             break;
                         }
-                        Err(_) => continue,
+                        Err(e) => {
+                            println!("尝试 {} 失败: {}", controller, e);
+                        }
                     }
                 }
 
@@ -555,11 +573,11 @@ impl BaseModel for Machine {
 /// 解析虚拟机状态字符串
 fn parse_machine_state(state_str: &str) -> MachineState {
     match state_str {
-        "Running" => MachineState::Starting,
-        "PoweredOff" => MachineState::PoweredOff,
+        "Running" => MachineState::Running,
+        "PoweredOff" | "powered off" => MachineState::PoweredOff,
         "Saved" => MachineState::Saved,
         "Teleported" => MachineState::Teleported,
-        "Aborted" => MachineState::PoweredOff,
+        "Aborted" | "aborted" => MachineState::Aborted,
         _ => MachineState::Stopped,
     }
 }

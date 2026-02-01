@@ -58,5 +58,7 @@ pub enum MachineState {
     /// 运行中
     Running = 15,
     /// 已关机
-    PoweredOff = 100,
+    PoweredOff = 16,
+    /// 异常终止
+    Aborted = 17,
 }

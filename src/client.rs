@@ -502,6 +502,22 @@ impl SoapClient {
         Self::extract_handle(&response)
     }
 
+    /// 获取会话中的可变虚拟机
+    ///
+    /// # 参数
+    /// - `session_handle`: 会话句柄
+    pub fn get_session_machine(&self, session_handle: &str) -> Result<String> {
+        let body = format!(
+            r#"<ns0:ISession_getMachine xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:ISession_getMachine>"#,
+            VBOX_NS,
+            Self::escape_xml(session_handle)
+        );
+        let response = self.soap_request("ISession_getMachine", &body)?;
+        Self::extract_handle(&response)
+    }
+
     /// 获取存储控制器（按索引）
     ///
     /// # 参数
