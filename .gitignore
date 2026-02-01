@@ -1,3 +1,7 @@
 /target
 /not_git
 /.claude
+
+# 忽略根目录所有 .md 文件，但允许 README.md
+!.gitignore
+!README.md

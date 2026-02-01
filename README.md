@@ -113,4 +113,4 @@ vboxwebsrv --authentication null --host 0.0.0.0
 
 ## 许可证
 
-MIT License
+LGPL v3
