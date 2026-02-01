@@ -486,26 +486,36 @@ impl Machine {
                 let mutable_vm = client.get_session_machine(&session_handle)?;
                 println!("可变虚拟机句柄: {}", mutable_vm);
 
+                // 遍历所有介质附加，检查是否已挂载 VBoxGuestAdditions.iso
+                let attachments = client.get_medium_attachments(self.handle.as_str())?;
+                println!("介质附加数量: {}", attachments.len());
+
+                for attachment in &attachments {
+                    // 只检查 DVD 类型的设备
+                    if attachment.type_ == "DVD" {
+                        // 获取介质位置
+                        if let Ok(location) = client.get_medium_location(&attachment.medium) {
+                            println!("发现光驱介质: {} ({} 端口 {} 设备 {})", location, attachment.controller, attachment.port, attachment.device);
+                            if location.contains("VBoxGuestAdditions.iso") {
+                                println!("VBoxGuestAdditions.iso 已挂载");
+                                client.unlock_machine(&session_handle)?;
+                                return Ok(());
+                            }
+                        }
+                    }
+                }
+
+                // 没有找到已挂载的 Guest Additions，执行挂载
+                println!("未找到已挂载的 Guest Additions，开始挂载...");
+
                 let locations = vec![("IDE Controller", 0, 0), ("IDE Controller", 0, 1), ("SATA", 1, 0)];
                 let mut attached = false;
-
                 for (controller, port, device) in &locations {
                     match client.attach_device(&mutable_vm, controller, *port, *device, &medium_handle) {
                         Ok(_) => {
                             println!("成功挂载到 {} 端口 {} 设备 {}", controller, port, device);
                             attached = true;
                             break;
-                        }
-                        Err(VboxError::SoapRequestFailed(ref msg)) if msg.contains("0x80bb000c") => {
-                            // 介质已挂载到这个位置
-                            println!("{} 端口 {} 设备 {} 已有介质，可能是 Guest Additions", controller, port, device);
-                            // 检查是否就是我们要挂载的 Guest Additions ISO
-                            if msg.contains("VBoxGuestAdditions.iso") {
-                                println!("Guest Additions ISO 已挂载到 {} 端口 {} 设备 {}", controller, port, device);
-                                attached = true;
-                                break;
-                            }
-                            // 继续尝试其他位置
                         }
                         Err(e) => {
                             println!("尝试 {} 失败: {}", controller, e);
@@ -530,26 +540,36 @@ impl Machine {
                 // 获取可变虚拟机句柄
                 let mutable_vm = client.get_session_machine(&session_handle)?;
 
+                // 遍历所有介质附加，检查是否已挂载 VBoxGuestAdditions.iso
+                let attachments = client.get_medium_attachments(self.handle.as_str())?;
+                println!("介质附加数量: {}", attachments.len());
+
+                for attachment in &attachments {
+                    // 只检查 DVD 类型的设备
+                    if attachment.type_ == "DVD" {
+                        // 获取介质位置
+                        if let Ok(location) = client.get_medium_location(&attachment.medium) {
+                            println!("发现光驱介质: {} ({} 端口 {} 设备 {})", location, attachment.controller, attachment.port, attachment.device);
+                            if location.contains("VBoxGuestAdditions.iso") {
+                                println!("VBoxGuestAdditions.iso 已挂载");
+                                client.unlock_machine(&session_handle)?;
+                                return Ok(());
+                            }
+                        }
+                    }
+                }
+
+                // 没有找到已挂载的 Guest Additions，执行挂载
+                println!("未找到已挂载的 Guest Additions，开始挂载...");
+
                 let locations = vec![("IDE Controller", 0, 0), ("IDE Controller", 0, 1), ("SATA", 1, 0)];
                 let mut attached = false;
-
                 for (controller, port, device) in &locations {
                     match client.attach_device(&mutable_vm, controller, *port, *device, &medium_handle) {
                         Ok(_) => {
                             println!("成功挂载到 {} 端口 {} 设备 {}", controller, port, device);
                             attached = true;
                             break;
-                        }
-                        Err(VboxError::SoapRequestFailed(ref msg)) if msg.contains("0x80bb000c") => {
-                            // 介质已挂载到这个位置
-                            println!("{} 端口 {} 设备 {} 已有介质，可能是 Guest Additions", controller, port, device);
-                            // 检查是否就是我们要挂载的 Guest Additions ISO
-                            if msg.contains("VBoxGuestAdditions.iso") {
-                                println!("Guest Additions ISO 已挂载到 {} 端口 {} 设备 {}", controller, port, device);
-                                attached = true;
-                                break;
-                            }
-                            // 继续尝试其他位置
                         }
                         Err(e) => {
                             println!("尝试 {} 失败: {}", controller, e);

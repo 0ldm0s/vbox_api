@@ -13,6 +13,7 @@ fn print_usage() {
     println!("  vbox_api_test info <name/id>    - 显示虚拟机信息");
     println!("  vbox_api_test start <name/id>   - 启动虚拟机");
     println!("  vbox_api_test stop <name/id>    - 停止虚拟机");
+    println!("  vbox_api_test mount <name/id>   - 挂载 Guest Additions ISO");
     println!();
     println!("环境变量:");
     println!("  VBOX_HOST      - VirtualBox WebService 主机 (默认: localhost)");
@@ -83,6 +84,14 @@ fn run_command(
             let machine = vbox.find_machine(&args[2])?;
             machine.stop()?;
             println!("虚拟机已停止");
+        }
+        "mount" => {
+            if args.len() < 3 {
+                return Err(VboxError::InvalidInput("请指定虚拟机名称或 ID".into()));
+            }
+            let machine = vbox.find_machine(&args[2])?;
+            machine.mount_guest_additions_auto()?;
+            println!("Guest Additions ISO 挂载完成");
         }
         _ => {
             print_usage();

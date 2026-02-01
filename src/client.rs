@@ -9,6 +9,21 @@ const VBOX_NS: &str = "http://www.virtualbox.org/";
 /// SOAP 命名空间
 const SOAP_NS: &str = "http://schemas.xmlsoap.org/soap/envelope/";
 
+/// 介质附加信息
+#[derive(Debug, Clone)]
+pub struct MediumAttachment {
+    /// 介质句柄
+    pub medium: String,
+    /// 设备类型 (DVD, HardDisk, Floppy)
+    pub type_: String,
+    /// 控制器名称
+    pub controller: String,
+    /// 端口号
+    pub port: u32,
+    /// 设备号
+    pub device: u32,
+}
+
 /// VirtualBox SOAP 客户端
 ///
 /// 负责与 VirtualBox WebService 进行 SOAP 通信
@@ -500,6 +515,72 @@ impl SoapClient {
         let body = Self::build_get_storage_controller_by_name_request(machine_handle, name);
         let response = self.soap_request("IMachine_getStorageControllerByName", &body)?;
         Self::extract_handle(&response)
+    }
+
+    /// 获取存储控制器上的介质
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    /// - `controller_name`: 控制器名称
+    /// - `port`: 端口号
+    /// - `device`: 设备号
+    pub fn get_medium_attachment(
+        &self,
+        machine_handle: &str,
+        controller_name: &str,
+        port: u32,
+        device: u32,
+    ) -> Result<String> {
+        let body = format!(
+            r#"<ns0:IMachine_getMediumAttachment xmlns:ns0="{}">
+                <_this>{}</_this>
+                <name>{}</name>
+                <port>{}</port>
+                <device>{}</device>
+            </ns0:IMachine_getMediumAttachment>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle),
+            Self::escape_xml(controller_name),
+            port,
+            device
+        );
+        let response = self.soap_request("IMachine_getMediumAttachment", &body)?;
+        Self::extract_handle(&response)
+    }
+
+    /// 获取介质位置
+    ///
+    /// # 参数
+    /// - `medium_handle`: 介质句柄
+    pub fn get_medium_location(&self, medium_handle: &str) -> Result<String> {
+        let body = format!(
+            r#"<ns0:IMedium_getLocation xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMedium_getLocation>"#,
+            VBOX_NS,
+            Self::escape_xml(medium_handle)
+        );
+        let response = self.soap_request("IMedium_getLocation", &body)?;
+        Self::extract_string_value(&response)
+    }
+
+    /// 获取所有介质挂载
+    ///
+    /// # 参数
+    /// - `machine_handle`: 虚拟机句柄
+    ///
+    /// # 返回
+    /// 介质附加信息数组
+    pub fn get_medium_attachments(&self, machine_handle: &str) -> Result<Vec<MediumAttachment>> {
+        let body = format!(
+            r#"<ns0:IMachine_getMediumAttachments xmlns:ns0="{}">
+                <_this>{}</_this>
+            </ns0:IMachine_getMediumAttachments>"#,
+            VBOX_NS,
+            Self::escape_xml(machine_handle)
+        );
+        let response = self.soap_request("IMachine_getMediumAttachments", &body)?;
+        Self::extract_medium_attachments(&response)
     }
 
     /// 获取会话中的可变虚拟机
@@ -1320,6 +1401,88 @@ impl SoapClient {
     }
     fn extract_string_value(response: &str) -> Result<String> {
         Self::extract_handle(response)
+    }
+
+    /// 从 SOAP 响应中提取介质附加列表
+    ///
+    /// IMediumAttachment 是一个结构体，包含以下字段：
+    /// - medium: 介质句柄
+    /// - type: 设备类型 (DVD, HardDisk, Floppy)
+    /// - controller: 控制器名称
+    /// - port: 端口号
+    /// - device: 设备号
+    fn extract_medium_attachments(response: &str) -> Result<Vec<MediumAttachment>> {
+        let mut attachments = Vec::new();
+        let mut search_start = 0;
+
+        // 响应格式示例：
+        // <returnval>
+        //   <machine>xxx</machine>
+        //   <medium>yyy</medium>
+        //   <controller>IDE Controller</controller>
+        //   <port>0</port>
+        //   <device>0</device>
+        //   <type>DVD</type>
+        //   ...
+        // </returnval>
+
+        loop {
+            // 查找下一个 returnval 开始标签
+            let start_tag = "<returnval>";
+            let Some(block_start) = response[search_start..].find(start_tag) else {
+                break;
+            };
+            let absolute_start = search_start + block_start;
+
+            // 查找对应的结束标签
+            let end_tag = "</returnval>";
+            let Some(block_end) = response[absolute_start..].find(end_tag) else {
+                break;
+            };
+            let absolute_end = absolute_start + block_end + end_tag.len();
+
+            // 提取整个 block
+            let block = &response[absolute_start..absolute_end];
+
+            // 解析各个字段
+            let medium = Self::extract_xml_field(block, "medium").unwrap_or_default();
+            let type_ = Self::extract_xml_field(block, "type").unwrap_or_default();
+            let controller = Self::extract_xml_field(block, "controller").unwrap_or_default();
+            let port = Self::extract_xml_field(block, "port")
+                .and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+            let device = Self::extract_xml_field(block, "device")
+                .and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+
+            // 只有当 medium 不为空时才添加（空介质表示该位置没有挂载任何东西）
+            if !medium.is_empty() {
+                attachments.push(MediumAttachment {
+                    medium,
+                    type_,
+                    controller,
+                    port,
+                    device,
+                });
+            }
+
+            search_start = absolute_end;
+        }
+
+        Ok(attachments)
+    }
+
+    /// 从 XML 块中提取字段值
+    fn extract_xml_field(block: &str, field_name: &str) -> Option<String> {
+        let start_tag = format!("<{}>", field_name);
+        let end_tag = format!("</{}>", field_name);
+
+        if let Some(start) = block.find(&start_tag) {
+            let value_start = start + start_tag.len();
+            if let Some(end) = block[value_start..].find(&end_tag) {
+                let value = &block[value_start..value_start + end];
+                return Some(value.trim().to_string());
+            }
+        }
+        None
     }
 
     /// 从 SOAP 错误响应中提取错误信息
