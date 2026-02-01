@@ -496,6 +496,17 @@ impl Machine {
                             attached = true;
                             break;
                         }
+                        Err(VboxError::SoapRequestFailed(ref msg)) if msg.contains("0x80bb000c") => {
+                            // 介质已挂载到这个位置
+                            println!("{} 端口 {} 设备 {} 已有介质，可能是 Guest Additions", controller, port, device);
+                            // 检查是否就是我们要挂载的 Guest Additions ISO
+                            if msg.contains("VBoxGuestAdditions.iso") {
+                                println!("Guest Additions ISO 已挂载到 {} 端口 {} 设备 {}", controller, port, device);
+                                attached = true;
+                                break;
+                            }
+                            // 继续尝试其他位置
+                        }
                         Err(e) => {
                             println!("尝试 {} 失败: {}", controller, e);
                         }
@@ -528,6 +539,17 @@ impl Machine {
                             println!("成功挂载到 {} 端口 {} 设备 {}", controller, port, device);
                             attached = true;
                             break;
+                        }
+                        Err(VboxError::SoapRequestFailed(ref msg)) if msg.contains("0x80bb000c") => {
+                            // 介质已挂载到这个位置
+                            println!("{} 端口 {} 设备 {} 已有介质，可能是 Guest Additions", controller, port, device);
+                            // 检查是否就是我们要挂载的 Guest Additions ISO
+                            if msg.contains("VBoxGuestAdditions.iso") {
+                                println!("Guest Additions ISO 已挂载到 {} 端口 {} 设备 {}", controller, port, device);
+                                attached = true;
+                                break;
+                            }
+                            // 继续尝试其他位置
                         }
                         Err(e) => {
                             println!("尝试 {} 失败: {}", controller, e);

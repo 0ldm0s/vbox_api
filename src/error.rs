@@ -36,6 +36,10 @@ pub enum VboxError {
     /// XML 解析错误
     #[error("XML 解析错误: {0}")]
     XmlParse(String),
+
+    /// 介质已挂载
+    #[error("介质已挂载")]
+    AlreadyAttached,
 }
 
 /// VirtualBox API 结果类型
