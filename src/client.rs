@@ -487,7 +487,6 @@ impl SoapClient {
         medium_handle: &str,
     ) -> Result<()> {
         let body = Self::build_attach_device_request(machine_handle, controller_name, port, device, medium_handle);
-        println!("[DEBUG] attachDevice 请求:\n{}", body);
         self.soap_request("IMachine_attachDevice", &body)?;
         Ok(())
     }

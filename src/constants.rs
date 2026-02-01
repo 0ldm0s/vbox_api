@@ -55,6 +55,8 @@ pub enum MachineState {
     SettingUp = 13,
     /// 快照中
     Snapshotting = 14,
+    /// 运行中
+    Running = 15,
     /// 已关机
     PoweredOff = 100,
 }
