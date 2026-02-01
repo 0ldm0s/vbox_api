@@ -411,20 +411,11 @@ impl Machine {
         let medium_handle = client.open_medium(vbox_handle, &iso_path, "DVD")?;
         println!("介质句柄: {}", medium_handle);
 
-        // 获取会话对象
-        let session_handle = client.get_session_object(vbox_handle)?;
-
-        // 使用写锁锁定虚拟机
-        client.lock_machine(self.handle.as_str(), &session_handle, "Write")?;
-
-        // 附加介质
+        // 直接附加设备（PoweredOff 状态不需要锁定）
         let result = client.attach_device(self.handle.as_str(), controller_name, port, device, &medium_handle);
 
         // 保存设置
         let _ = client.save_settings(self.handle.as_str());
-
-        // 解锁
-        let _ = client.unlock_machine(&session_handle);
 
         result
     }

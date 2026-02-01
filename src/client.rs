@@ -487,6 +487,7 @@ impl SoapClient {
         medium_handle: &str,
     ) -> Result<()> {
         let body = Self::build_attach_device_request(machine_handle, controller_name, port, device, medium_handle);
+        println!("[DEBUG] attachDevice 请求:\n{}", body);
         self.soap_request("IMachine_attachDevice", &body)?;
         Ok(())
     }
@@ -1196,14 +1197,14 @@ impl SoapClient {
             r#"<ns0:IVirtualBox_openMedium xmlns:ns0="{}">
                 <_this>{}</_this>
                 <location>{}</location>
-                <type>{}</type>
+                <deviceType>{}</deviceType>
                 <accessMode>ReadOnly</accessMode>
                 <forceNewUuid>false</forceNewUuid>
             </ns0:IVirtualBox_openMedium>"#,
             VBOX_NS,
             Self::escape_xml(vbox_handle),
             Self::escape_xml(location),
-            Self::escape_xml(medium_type)
+            medium_type
         )
     }
 
@@ -1219,9 +1220,9 @@ impl SoapClient {
             r#"<ns0:IMachine_attachDevice xmlns:ns0="{}">
                 <_this>{}</_this>
                 <name>{}</name>
-                <port>{}</port>
+                <controllerPort>{}</controllerPort>
                 <device>{}</device>
-                <type xmlns="http://www.virtualbox.org/">DVD</type>
+                <type>DVD</type>
                 <medium>{}</medium>
             </ns0:IMachine_attachDevice>"#,
             VBOX_NS,
