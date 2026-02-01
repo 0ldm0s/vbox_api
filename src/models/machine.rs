@@ -173,6 +173,18 @@ impl Machine {
         let client = self.ctx.client();
         let vbox_handle = self.ctx.api_handle().unwrap().as_str();
 
+        // 先获取当前实际状态
+        let current_state_str = client.get_machine_state(self.handle.as_str())
+            .unwrap_or_else(|_| "PoweredOff".to_string());
+        let current_state = parse_machine_state(&current_state_str);
+
+        // 检查虚拟机是否运行
+        if current_state != MachineState::Running {
+            return Err(VboxError::SoapRequestFailed(
+                format!("虚拟机未运行，当前状态: {:?}", current_state)
+            ));
+        }
+
         // 获取会话对象
         let session_handle = client.get_session_object(vbox_handle)?;
 
@@ -210,6 +222,18 @@ impl Machine {
         let client = self.ctx.client();
         let vbox_handle = self.ctx.api_handle().unwrap().as_str();
 
+        // 先获取当前实际状态
+        let current_state_str = client.get_machine_state(self.handle.as_str())
+            .unwrap_or_else(|_| "PoweredOff".to_string());
+        let current_state = parse_machine_state(&current_state_str);
+
+        // 检查虚拟机是否运行
+        if current_state != MachineState::Running {
+            return Err(VboxError::SoapRequestFailed(
+                format!("虚拟机未运行，当前状态: {:?}", current_state)
+            ));
+        }
+
         // 获取会话对象
         let session_handle = client.get_session_object(vbox_handle)?;
 
@@ -241,6 +265,18 @@ impl Machine {
     pub fn screen_resolution(&self) -> Result<(u32, u32, u32)> {
         let client = self.ctx.client();
         let vbox_handle = self.ctx.api_handle().unwrap().as_str();
+
+        // 先获取当前实际状态
+        let current_state_str = client.get_machine_state(self.handle.as_str())
+            .unwrap_or_else(|_| "PoweredOff".to_string());
+        let current_state = parse_machine_state(&current_state_str);
+
+        // 检查虚拟机是否运行
+        if current_state != MachineState::Running {
+            return Err(VboxError::SoapRequestFailed(
+                format!("虚拟机未运行，当前状态: {:?}", current_state)
+            ));
+        }
 
         // 获取会话对象
         let session_handle = client.get_session_object(vbox_handle)?;
