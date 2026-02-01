@@ -470,9 +470,34 @@ impl Machine {
         let iso_path = client.get_guest_additions_iso_path(vbox_handle)?;
         println!("Guest Additions ISO 路径: {}", iso_path);
 
+        self.mount_iso(&iso_path)
+    }
+
+    /// 挂载指定的 ISO 文件到虚拟机的光驱
+    ///
+    /// # 参数
+    /// - `iso_path`: ISO 文件的路径
+    ///
+    /// # 说明
+    /// 此方法会自动检测是否已挂载该 ISO，如果已挂载则直接返回成功。
+    /// 根据虚拟机状态自动选择合适的挂载方式：
+    /// - PoweredOff/Aborted: 使用 VM 锁进行配置修改
+    /// - Running: 使用 Shared 锁进行热插拔
+    pub fn mount_iso(&self, iso_path: &str) -> Result<()> {
+        let client = self.ctx.client();
+        let vbox_handle = self.ctx.api_handle().unwrap().as_str();
+
+        println!("挂载 ISO: {}", iso_path);
+
         // 打开介质
-        let medium_handle = client.open_medium(vbox_handle, &iso_path, "DVD")?;
+        let medium_handle = client.open_medium(vbox_handle, iso_path, "DVD")?;
         println!("介质句柄: {}", medium_handle);
+
+        // 提取 ISO 文件名用于检测
+        let iso_filename = std::path::Path::new(iso_path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
 
         // 根据虚拟机状态选择处理方式
         match self.state {
@@ -486,7 +511,7 @@ impl Machine {
                 let mutable_vm = client.get_session_machine(&session_handle)?;
                 println!("可变虚拟机句柄: {}", mutable_vm);
 
-                // 遍历所有介质附加，检查是否已挂载 VBoxGuestAdditions.iso
+                // 遍历所有介质附加，检查是否已挂载该 ISO
                 let attachments = client.get_medium_attachments(self.handle.as_str())?;
                 println!("介质附加数量: {}", attachments.len());
 
@@ -496,8 +521,9 @@ impl Machine {
                         // 获取介质位置
                         if let Ok(location) = client.get_medium_location(&attachment.medium) {
                             println!("发现光驱介质: {} ({} 端口 {} 设备 {})", location, attachment.controller, attachment.port, attachment.device);
-                            if location.contains("VBoxGuestAdditions.iso") {
-                                println!("VBoxGuestAdditions.iso 已挂载");
+                            // 检查是否是同一个 ISO 文件
+                            if location.contains(iso_filename) || location == iso_path {
+                                println!("ISO 已挂载");
                                 client.unlock_machine(&session_handle)?;
                                 return Ok(());
                             }
@@ -505,8 +531,8 @@ impl Machine {
                     }
                 }
 
-                // 没有找到已挂载的 Guest Additions，执行挂载
-                println!("未找到已挂载的 Guest Additions，开始挂载...");
+                // 没有找到已挂载的 ISO，执行挂载
+                println!("未找到已挂载的 ISO，开始挂载...");
 
                 let locations = vec![("IDE Controller", 0, 0), ("IDE Controller", 0, 1), ("SATA", 1, 0)];
                 let mut attached = false;
@@ -521,6 +547,11 @@ impl Machine {
                             println!("尝试 {} 失败: {}", controller, e);
                         }
                     }
+                }
+
+                // 保存设置
+                if attached {
+                    let _ = client.save_settings(&mutable_vm);
                 }
 
                 client.unlock_machine(&session_handle)?;
@@ -540,7 +571,7 @@ impl Machine {
                 // 获取可变虚拟机句柄
                 let mutable_vm = client.get_session_machine(&session_handle)?;
 
-                // 遍历所有介质附加，检查是否已挂载 VBoxGuestAdditions.iso
+                // 遍历所有介质附加，检查是否已挂载该 ISO
                 let attachments = client.get_medium_attachments(self.handle.as_str())?;
                 println!("介质附加数量: {}", attachments.len());
 
@@ -550,8 +581,9 @@ impl Machine {
                         // 获取介质位置
                         if let Ok(location) = client.get_medium_location(&attachment.medium) {
                             println!("发现光驱介质: {} ({} 端口 {} 设备 {})", location, attachment.controller, attachment.port, attachment.device);
-                            if location.contains("VBoxGuestAdditions.iso") {
-                                println!("VBoxGuestAdditions.iso 已挂载");
+                            // 检查是否是同一个 ISO 文件
+                            if location.contains(iso_filename) || location == iso_path {
+                                println!("ISO 已挂载");
                                 client.unlock_machine(&session_handle)?;
                                 return Ok(());
                             }
@@ -559,8 +591,8 @@ impl Machine {
                     }
                 }
 
-                // 没有找到已挂载的 Guest Additions，执行挂载
-                println!("未找到已挂载的 Guest Additions，开始挂载...");
+                // 没有找到已挂载的 ISO，执行挂载
+                println!("未找到已挂载的 ISO，开始挂载...");
 
                 let locations = vec![("IDE Controller", 0, 0), ("IDE Controller", 0, 1), ("SATA", 1, 0)];
                 let mut attached = false;
@@ -577,6 +609,11 @@ impl Machine {
                     }
                 }
 
+                // 保存设置
+                if attached {
+                    let _ = client.save_settings(&mutable_vm);
+                }
+
                 client.unlock_machine(&session_handle)?;
 
                 if attached {
@@ -587,7 +624,7 @@ impl Machine {
             }
             _ => {
                 Err(VboxError::SoapRequestFailed(
-                    format!("无法在当前状态 {:?} 下挂载 Guest Additions", self.state)
+                    format!("无法在当前状态 {:?} 下挂载 ISO", self.state)
                 ))
             }
         }
